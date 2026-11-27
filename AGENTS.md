@@ -1,14 +1,2 @@
-# AeroScope project rules
-Read CODEX_PROMPT.md and every file in spec before implementation. The most recent rules here override older project materials. Follow data/team JSON exactly. Keep official source repo read-only. No fake metrics, random data, fake code, stock faces, broken image icons, screenshots substituted for charts, or unsupported causal claims. Never place large raw data or credentials in git/public. Only use actual reference numbers, derived exact calculations, or validated generated data. Label unavailable dimensions explicitly. Preserve the seven chapters and stage order; leader and contributor portraits same dimensions. Use native HTML/SVG charts and scroll-linked motion with GSAP scrub; reduced-motion alternative. Do not turn this into a generic landing page. Build and test before deployment, report limitations honestly. This repo is frontend only; deployment is only to the authorized new Vercel project.
-
-LATEST USER DECISION (v1.1): Presentation-first. No additional data, extraction, DAX, SQL execution, or CSV required. Use supplied aggregates; omit unsupported detail. Prioritize excellent cinematic visuals. This supersedes all older conditional extraction instructions.
-
-<!-- BEGIN:nextjs-agent-rules -->
-
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
+# AeroScope V2 — controlling instructions
+V2 is a complete cinematic redesign. Read CODEX_PROMPT.md and spec/V2_FLIGHT_DIRECTION.md first. They supersede all V1 specs, screenshots, release notes, and tests where inconsistent. V1 source may be replaced; retain only accurate data, team assignments, reference code, audio/QR assets, and links. Never modify the original analytics repo. No new data extraction or analysis. Desktop presentation is the sole design priority (1920x1080, 1366x768); use a simple readable fallback on smaller or reduced-motion devices, do not spend effort matching mobile design. No dashboard replica, navigation rail of report pages, KPI card wall, long text, or repeated translateY reveals. Primary reference is https://atmos.leeroy.ca/ ; study its flight/camera/typographic rhythm, not copy its artwork, source code, or brand. Use a real 3D flight world, visual choreography and deterministic reversible progress. Audio starts on explicit Explore interaction; mute and silent fallback always available. Voice-over optional only if reliable and polished. Use actual data only, no fake ranks or bar values. Work on redesign/v2 or a task branch based on it; never push/merge production main or change Vercel protection before user reviews the V2 preview. Build and visually inspect the actual rendered experience at multiple scroll positions; technical pass alone is insufficient. Document actual results and limitations.
