@@ -49,6 +49,8 @@ Deployment verification requires access to the existing Vercel project or its de
 
 ## QA
 
-`tests/browser.mjs`: 217 checks over 1920×1080, 1366×768, 768×1024, 390×844 and 360×800, plus reduced motion, audio controls and actual QR pixel decoding. `tests/visual-qa.mjs` adds reverse aircraft transforms, live viewport resizing, image-error fallback and console inspection. Representative desktop/mobile screenshots cover hero, engineering, dashboard, answers, team and final credits.
+`tests/browser.mjs`: 217 checks over 1920×1080, 1366×768, 768×1024, 390×844 and 360×800, plus reduced motion, audio controls and actual QR pixel decoding. `tests/visual-qa.mjs`: 11 additional checks covering reverse aircraft/chart geometry, exact bar baseline, live viewport resizing, actual failed-image decoding fallback and console inspection. Representative desktop/mobile screenshots cover hero, engineering, dashboard, answers, team and final credits.
 
 During QA, fixed a React SVG-title hydration mismatch, corrected SVG bar baseline animation, added the favicon and local arrow-symbol fallback, and adjusted desktop hero/HUD clearance. Code is formatted and lint/typecheck/production build pass.
+
+The tested release is pushed to `codex/aeroscope-experience`. Preview/production publication remains unverified: both GitHub deployment and commit-status API reads were denied. Use the existing Vercel project to open that branch’s preview, verify it, then promote it. No production branch push was made before preview validation.
