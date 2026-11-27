@@ -1,0 +1,40 @@
+{
+  "colors": {
+    "carbon": "#080808",
+    "ivory": "#F1EFE8",
+    "orange": "#FF5C00",
+    "orange_on_light": "#B84200",
+    "graphite": "#1C1C1C",
+    "steel": "#969696",
+    "storm": "#526779",
+    "sky": "#B8D4E8",
+    "night": "#11151B",
+    "sunrise": "#F4B078",
+    "cloud": "#E1E5E8",
+    "deep_storm": "#26313D"
+  },
+  "power_bi": {
+    "background": "#0C263D",
+    "secondaryBackground": "#06182A",
+    "accent": "#25BCE8",
+    "text": "#F4FAFF",
+    "secondaryText": "#C5D8E9",
+    "dataColors": [
+      "#2563EB",
+      "#0EA5B7",
+      "#F59E0B",
+      "#E65A67",
+      "#8B5CF6",
+      "#54708E",
+      "#16A34A",
+      "#93A9C5"
+    ],
+    "font": "Roboto"
+  },
+  "fonts": {
+    "display": "Space Grotesk",
+    "body": "Manrope",
+    "mono": "IBM Plex Mono"
+  },
+  "qr_destination": "https://github.com/jo-dawoud/Depi_Final_Project"
+}

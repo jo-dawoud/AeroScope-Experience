@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+.vercel/
+.env*
+!.env.example
+__pycache__/
+*.csv
+*.pbix
+*.zip
+*.db
+*.parquet
+playwright-report/
+test-results/

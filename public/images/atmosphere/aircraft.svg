@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 740" role="img" aria-label="Original stylized front-view commercial airliner">
+<defs>
+ <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e8e9e8"/><stop offset=".4" stop-color="#88919a"/><stop offset=".72" stop-color="#464f58"/><stop offset="1" stop-color="#171d24"/></linearGradient>
+ <linearGradient id="wing" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d9dddf"/><stop offset=".32" stop-color="#9099a0"/><stop offset="1" stop-color="#2b323a"/></linearGradient>
+ <radialGradient id="nose" cx=".38" cy=".27" r=".75"><stop stop-color="#f5f3ed"/><stop offset=".35" stop-color="#c7ccd0"/><stop offset=".72" stop-color="#626e79"/><stop offset="1" stop-color="#252e37"/></radialGradient>
+ <radialGradient id="intake"><stop stop-color="#0a0d11"/><stop offset=".62" stop-color="#151c24"/><stop offset=".83" stop-color="#37424c"/><stop offset=".91" stop-color="#070a0e"/><stop offset="1" stop-color="#858d93"/></radialGradient>
+ <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#60717c"/><stop offset=".4" stop-color="#161d25"/><stop offset="1" stop-color="#070a0e"/></linearGradient>
+ <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#f6f6f1"/><stop offset=".5" stop-color="#737e88"/><stop offset="1" stop-color="#292f37"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="5"/></filter>
+ <g id="right-wing"><path d="M846 403 1151 406 1510 372 1548 344 1564 344 1555 383 1180 462 876 481Z" fill="url(#wing)" stroke="#b7c0c5" stroke-width="1.3"/><path d="M868 429 1192 433 1548 365" fill="none" stroke="#e5e5e3" stroke-opacity=".48" stroke-width="2"/><path d="M1035 445 1210 439 1405 401" fill="none" stroke="#35414b" stroke-width="1.5"/><path d="M1510 372 1545 345 1562 345 1553 373Z" fill="#616c76"/><circle cx="1554" cy="362" r="4" fill="#72c5a3"/><circle cx="1554" cy="362" r="9" fill="#72c5a3" opacity=".5" filter="url(#glow)"/></g>
+ <g id="engine"><path d="M1004 431Q1063 424 1100 462L1109 513Q1101 570 1051 577Q1001 568 987 517Q983 459 1004 431Z" fill="url(#metal)" stroke="#909ba2" stroke-width="1.4"/><ellipse cx="1049" cy="509" rx="64" ry="67" fill="url(#rim)"/><ellipse cx="1049" cy="509" rx="55" ry="57" fill="url(#intake)"/><g stroke="#64717b" stroke-width="3" opacity=".55"><path d="M1049 504 1044 457M1054 504 1085 467M1057 510 1099 509M1054 515 1081 548M1049 518 1048 563M1044 515 1017 549M1041 509 999 512M1044 504 1013 469"/></g><ellipse cx="1049" cy="509" rx="14" ry="15" fill="#28313a" stroke="#98a0a5"/><path d="M1046 503Q1061 500 1054 514" stroke="#eee" stroke-width="2" fill="none"/><path d="M1004 466Q1034 437 1075 454" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2"/></g>
+</defs>
+<!-- Tail and stabilizers are behind the foreground fuselage. -->
+<path d="M773 316 786 134Q792 98 802 74L830 143 827 317Z" fill="url(#metal)" stroke="#9ca6ad"/>
+<path d="M778 314 642 302 600 313 775 340ZM822 314 958 302 1000 313 825 340Z" fill="url(#wing)"/>
+<use href="#right-wing"/><use href="#right-wing" transform="translate(1600 0) scale(-1 1)"/>
+<path d="M1045 432 1023 397 1068 405 1082 441ZM555 432 577 397 532 405 518 441Z" fill="url(#metal)"/>
+<use href="#engine"/><use href="#engine" transform="translate(1600 0) scale(-1 1)"/>
+<!-- Foreground nose, glass and subtle panel lines. -->
+<path d="M800 231C731 232 676 298 674 385C672 467 717 542 800 555C883 542 928 467 926 385C924 298 869 232 800 231Z" fill="url(#nose)" stroke="#c8ced0" stroke-width="1.6"/>
+<path d="M707 345Q745 298 800 302Q855 298 893 345L884 370Q843 354 800 354Q757 354 716 370Z" fill="url(#glass)" stroke="#a9b1b7" stroke-width="2"/>
+<path d="M800 304V354M760 308 753 360M840 308 847 360" stroke="#bcc4c7" stroke-width="4"/>
+<path d="M694 383Q800 405 906 383M700 466Q800 502 900 466" fill="none" stroke="#e3e5e4" stroke-opacity=".18" stroke-width="1.3"/>
+<path d="M760 535Q800 548 840 535" stroke="#171e24" stroke-opacity=".4" fill="none"/>
+<ellipse cx="800" cy="488" rx="30" ry="12" fill="#a9b3ba" opacity=".12"/>
+<circle cx="800" cy="549" r="4" fill="#ff5c00"/><circle cx="800" cy="549" r="11" fill="#ff5c00" opacity=".45" filter="url(#glow)"/>
+</svg>

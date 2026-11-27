@@ -1,0 +1,66 @@
+[
+  {
+    "id": "BQ-01",
+    "question": "Which airlines have the highest average departure and arrival delays?",
+    "reference_answer": "Spirit recorded the highest average arrival delay: 14.47 minutes, followed by Frontier at 12.50 minutes.",
+    "recommendation": "Review carrier-level punctuality and operational processes.",
+    "missing": "Final average departure delay ranking by airline not supplied.",
+    "status": "partial"
+  },
+  {
+    "id": "BQ-02",
+    "question": "Which airports experience the highest average departure/arrival delays?",
+    "reference_answer": "Atlanta was the busiest origin in cleaned EDA (379,424 flights, excluding provisional mapping rows). Volume is not a measure of delay; see the original report for airport delay comparisons.",
+    "recommendation": "Compare origin departure and destination arrival performance using eligible volume thresholds.",
+    "missing": "Both average-delay rankings are outside showcase scope.",
+    "status": "partial"
+  },
+  {
+    "id": "BQ-03",
+    "question": "How do departure and arrival delays change by month and day of week?",
+    "reference_answer": "June had the highest monthly average arrival delay (9.60 min) and arrival delay rate (23.48%). October recorded the lowest arrival delay rate (12.44%).",
+    "recommendation": "Review scheduling and resource allocation during high-delay periods.",
+    "missing": "Final departure monthly averages and weekday averages are outside showcase scope. Initial EDA departure averages differ in eligibility.",
+    "status": "partial"
+  },
+  {
+    "id": "BQ-04",
+    "question": "At what times of day are departure delays more common or severe?",
+    "reference_answer": "Scheduled departure time is a key dimension for investigating congestion. See the original Time Trends report for the hour-by-day heatmap; exact hourly values are not included in this showcase.",
+    "recommendation": "Use eligible departure rate and average signed delay by scheduled hour to review peak-period schedules.",
+    "missing": "Hourly departure rates and averages unavailable in reference TSVs.",
+    "status": "partial"
+  },
+  {
+    "id": "BQ-05",
+    "question": "Which routes show the weakest delay performance?",
+    "reference_answer": "The dataset contains 4,698 directional routes. The original Routes & Network report provides route-level comparisons; this showcase does not rank routes without exact aggregates.",
+    "recommendation": "Investigate high-volume weak routes, comparing average delay and delay rates with a minimum sample threshold.",
+    "missing": "Directional route rankings unavailable in reference TSVs.",
+    "status": "partial"
+  },
+  {
+    "id": "BQ-06",
+    "question": "What is the cancellation rate, and which airlines/airports have the highest rates?",
+    "reference_answer": "1.54% of scheduled flights were cancelled (89,884). American Eagle had the highest airline cancellation rate (5.10%).",
+    "recommendation": "Investigate carrier and airport cancellation exposure, accounting for flight volume.",
+    "missing": "Airport cancellation-rate rankings are outside showcase scope.",
+    "status": "partial"
+  },
+  {
+    "id": "BQ-07",
+    "question": "What are the main cancellation reasons?",
+    "reference_answer": "Weather accounted for 48,851 of 89,884 cancellations (54.35%), followed by airline and air system reasons.",
+    "recommendation": "Review weather contingency plans and cancellation recovery procedures.",
+    "missing": null,
+    "status": "supported"
+  },
+  {
+    "id": "BQ-08",
+    "question": "Which delay causes contribute the most delay minutes?",
+    "reference_answer": "Late-arriving aircraft contributed 24,961,931 reported minutes, followed by airline (20,172,956) and air system (14,335,762).",
+    "recommendation": "Investigate delay propagation, turnaround and scheduling buffers.",
+    "missing": null,
+    "status": "supported"
+  }
+]

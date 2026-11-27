@@ -1,0 +1,112 @@
+{
+  "people": [
+    {
+      "id": "youssef-abdelrahman",
+      "display_name": "Youssef Abdelrahman",
+      "documentation_name": "Youssef Abdelrahman",
+      "image": "/images/team/youssef-abdelrahman.webp"
+    },
+    {
+      "id": "ahmed-farag",
+      "display_name": "Ahmed Farag",
+      "documentation_name": "Ahmed Farag",
+      "image": "/images/team/ahmed-farag.webp"
+    },
+    {
+      "id": "abdelaziz-keshk",
+      "display_name": "Abdelaziz Keshk",
+      "documentation_name": "Abdelaziz Mohamed Keshk",
+      "image": "/images/team/abdelaziz-keshk.webp"
+    },
+    {
+      "id": "khaled-kenawy",
+      "display_name": "Khaled Kenawy",
+      "documentation_name": "Khaled Waleed Kenawy",
+      "image": "/images/team/khaled-kenawy.webp"
+    },
+    {
+      "id": "youssef-ghoniem",
+      "display_name": "Youssef Ghoniem",
+      "documentation_name": "Youssef Mohamed Ghoniem",
+      "image": "/images/team/youssef-ghoniem.webp"
+    },
+    {
+      "id": "ahmed-hany",
+      "display_name": "Ahmed Hany",
+      "documentation_name": "Ahmed Hany",
+      "image": "/images/team/ahmed-hany.webp"
+    }
+  ],
+  "placeholder": "/images/team/placeholder.svg",
+  "scenes": [
+    {
+      "id": "leadership",
+      "label": "Project Leadership",
+      "leader": {
+        "person": "youssef-abdelrahman",
+        "role": "Project Leader & Project Manager",
+        "description": "Project coordination, requirements gathering, quality gates and final delivery."
+      },
+      "contributors": []
+    },
+    {
+      "id": "python",
+      "label": "Phase 01 — Python",
+      "leader": {
+        "person": "ahmed-farag",
+        "role": "Python Stage Leader",
+        "description": "Data preparation, cleaning, quality auditing, feature engineering and EDA leadership."
+      },
+      "contributors": []
+    },
+    {
+      "id": "sql",
+      "label": "Phase 02 — SQL",
+      "leader": {
+        "person": "abdelaziz-keshk",
+        "role": "SQL Stage Leader",
+        "description": "Database structure, analytical queries and KPI development leadership."
+      },
+      "contributors": [
+        {
+          "person": "youssef-abdelrahman",
+          "role": "SQL Contributor",
+          "description": "SQL implementation support."
+        }
+      ]
+    },
+    {
+      "id": "power-bi",
+      "label": "Phase 03 — Power BI",
+      "leader": {
+        "person": "youssef-ghoniem",
+        "role": "Power BI Stage Leader",
+        "description": "Dashboard development and visualization leadership."
+      },
+      "contributors": [
+        {
+          "person": "khaled-kenawy",
+          "role": "Power BI Contributor",
+          "description": "Dashboard and visualization development support."
+        }
+      ]
+    },
+    {
+      "id": "delivery",
+      "label": "Phase 04 — Documentation & Presentation",
+      "leader": {
+        "person": "youssef-abdelrahman",
+        "role": "Documentation & Presentation Lead",
+        "description": "Documentation, presentation direction and final delivery."
+      },
+      "contributors": [
+        {
+          "person": "ahmed-hany",
+          "role": "Documentation & Presentation Contributor",
+          "description": "Documentation and presentation support."
+        }
+      ]
+    }
+  ],
+  "attribution_note": "Primary actual assignments confirmed by user; role descriptions are conservative display copy. Official names retained for source matching only."
+}
