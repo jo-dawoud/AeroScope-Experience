@@ -15,3 +15,7 @@ This is the production design/content handoff, not a functioning website. Target
 
 ## Remaining optional visual inputs
 Team portraits and official logo are not supplied. Use wordmark and identical portrait placeholders until received. No further data is required for this presentation-first showcase. Detailed missing metrics are outside release scope. Never publish invented values or imply completeness; use the supported coverage in `spec/DATA_CONTRACT.md`. Original vector art is a ready fallback, not photographic imagery. No real website, build, browser test or Vercel deployment has been done as part of preparing this handoff.
+
+## Implemented website
+
+The complete frontend is now in `app/` and `components/`. See [IMPLEMENTATION.md](IMPLEMENTATION.md) for run commands, validated coverage, QA and Vercel release instructions. Install with `npm ci`, run `npm run dev`, or validate with `npm run lint`, `npm run typecheck` and `npm run build`.
