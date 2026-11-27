@@ -1,0 +1,817 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { createWorld } from "./world";
+import { createAmbience } from "./audio";
+import { clamp, smooth } from "./motion";
+import {
+  chapters,
+  evidence,
+  landmarks,
+  LandmarkContent,
+  source,
+} from "./landmarks";
+import questions from "@/data/business-questions.json";
+
+type World = Awaited<ReturnType<typeof createWorld>>;
+type Sound = ReturnType<typeof createAmbience>;
+type Drawer = "route" | "evidence";
+const fmt = new Intl.NumberFormat("en-US");
+const debug =
+  process.env.NODE_ENV !== "production" ||
+  process.env.NEXT_PUBLIC_FLIGHT_DIAGNOSTICS === "1";
+
+function buildCue(element: HTMLElement, index: number) {
+  const main = element.querySelector("[data-word]");
+  const facts = element.querySelectorAll("[data-detail]");
+  const portrait = element.querySelector("[data-portrait]");
+  const roles = element.querySelectorAll("[data-role]");
+  const tokens = element.querySelectorAll("[data-token]");
+  const bars = element.querySelectorAll("[data-bar]");
+  const timeline = gsap.timeline({
+    paused: true,
+    defaults: { ease: "power2.out" },
+  });
+  const timing = { progress: 0 };
+  timeline.to(timing, { progress: 1, duration: 1, ease: "none" }, 0);
+  if (main)
+    timeline.fromTo(
+      main,
+      { clipPath: "inset(0 100% 0 0)", x: index % 2 ? 38 : -38 },
+      { clipPath: "inset(0 0% 0 0)", x: 0, duration: 0.33 },
+      0,
+    );
+  if (facts.length)
+    timeline.fromTo(
+      facts,
+      { opacity: 0, y: 13 },
+      { opacity: 1, y: 0, stagger: 0.08, duration: 0.26 },
+      0.12,
+    );
+  if (roles.length)
+    timeline.fromTo(
+      roles,
+      { opacity: 0, clipPath: "inset(0 100% 0 0)" },
+      {
+        opacity: 1,
+        clipPath: "inset(0 0% 0 0)",
+        stagger: 0.12,
+        duration: 0.27,
+      },
+      0.24,
+    );
+  if (portrait) {
+    timeline.fromTo(
+      portrait,
+      { clipPath: index % 2 ? "inset(0 0 0 100%)" : "inset(0 100% 0 0)" },
+      { clipPath: "inset(0 0 0 0)", duration: 0.57 },
+      0,
+    );
+    timeline.fromTo(
+      portrait.querySelector("img"),
+      { scale: 1.19 },
+      { scale: 1.01, duration: 0.8 },
+      0,
+    );
+  }
+  tokens.forEach((token, i) =>
+    timeline.fromTo(
+      token,
+      {
+        x: (i - 1) * 41,
+        y: i % 2 ? -42 : 32,
+        rotate: (i - 1) * 14,
+        opacity: 0.24,
+      },
+      { x: 0, y: 0, rotate: 0, opacity: 1, duration: 0.61 },
+      0.14 + i * 0.065,
+    ),
+  );
+  bars.forEach((bar, i) =>
+    timeline.fromTo(
+      bar,
+      { scaleX: 0 },
+      { scaleX: 1, duration: 0.43 },
+      0.16 + i * 0.09,
+    ),
+  );
+  const numbers = Array.from(
+    element.querySelectorAll<HTMLElement>("[data-number]"),
+  ).map((el) => ({
+    el,
+    value: Number(el.dataset.number),
+    decimals: Number(el.dataset.decimal),
+  }));
+  const arc = element.querySelector("[data-arc]");
+  const line = element.querySelector<SVGPathElement>("[data-trend]");
+  const dot = element.querySelector("[data-dot]");
+  const pins = element.querySelectorAll<HTMLElement>("[data-pin]");
+  const count = element
+    .querySelector("[data-word]")
+    ?.classList.contains("large-count");
+  let pathLength = 0,
+    last = -1;
+  return {
+    paint(value: number) {
+      if (Math.abs(value - last) < 0.002 && value !== 0 && value !== 1) return;
+      last = value;
+      timeline.progress(value);
+      const amount = smooth(0.08, count ? 0.69 : 0.74, value);
+      for (const { el, decimals, value: full } of numbers) {
+        const text = decimals
+          ? (full * amount).toFixed(decimals)
+          : fmt.format(Math.round(full * amount));
+        if (el.textContent !== text) el.textContent = text;
+      }
+      arc?.setAttribute("stroke-dasharray", `${81.39 * amount} 100`);
+      if (line && dot) {
+        pathLength ||= line.getTotalLength();
+        const drawn = smooth(0.12, 0.83, value);
+        line.setAttribute("stroke-dasharray", `${drawn} 1`);
+        const point = line.getPointAtLength(pathLength * drawn);
+        dot.setAttribute("cx", String(point.x));
+        dot.setAttribute("cy", String(point.y));
+        pins.forEach(
+          (pin, i) =>
+            (pin.style.opacity = String(
+              smooth(0.36 + i * 0.24, 0.52 + i * 0.24, value),
+            )),
+        );
+      }
+    },
+    dispose() {
+      timeline.revert();
+      timeline.kill();
+    },
+  };
+}
+
+export default function Flight({
+  portraits,
+}: {
+  portraits: Record<string, string>;
+}) {
+  const main = useRef<HTMLElement>(null),
+    canvas = useRef<HTMLCanvasElement>(null),
+    list = useRef<HTMLDivElement>(null);
+  const drawer = useRef<HTMLDialogElement>(null),
+    rail = useRef<HTMLInputElement>(null);
+  const world = useRef<World | null>(null),
+    audio = useRef<Sound | null>(null);
+  const launching = useRef(false),
+    live = useRef(false),
+    pausedRef = useRef(false),
+    dialogPause = useRef(false);
+  const muted = useRef(true),
+    nearest = useRef(0),
+    inputHold = useRef(false);
+  const [loaded, setLoaded] = useState(0),
+    [ready, setReady] = useState(false),
+    [fallback, setFallback] = useState(false);
+  const [opened, setOpened] = useState(false),
+    [opening, setOpening] = useState(false),
+    [paused, setPaused] = useState(false);
+  const [sound, setSound] = useState(false),
+    [arrival, setArrival] = useState(false),
+    [activeChapter, setActiveChapter] = useState(0);
+  const [panel, setPanel] = useState<Drawer>("route");
+  const [audioIssue, setAudioIssue] = useState(false);
+
+  function changeSound(enable: boolean) {
+    muted.current = !enable;
+    if (!enable) {
+      audio.current?.mute();
+      setSound(false);
+      return;
+    }
+    try {
+      const ambience = (audio.current ??= createAmbience());
+      ambience.pause(
+        pausedRef.current || dialogPause.current || document.hidden,
+      );
+      setSound(true);
+      setAudioIssue(false);
+      void ambience.start().catch(() => {
+        if (audio.current === ambience) {
+          ambience.mute();
+          muted.current = true;
+          setSound(false);
+          setAudioIssue(true);
+        }
+      });
+    } catch {
+      muted.current = true;
+      setSound(false);
+      setAudioIssue(true);
+    }
+  }
+
+  function enter(audible: boolean, skip = false) {
+    if (!ready || launching.current) return;
+    launching.current = true;
+    if (audible) changeSound(true);
+    setOpening(true);
+    if (!fallback && !skip) {
+      live.current = true;
+      gsap
+        .timeline({ onComplete: finishEntrance })
+        .to(".intro-inner", {
+          opacity: 0,
+          x: -35,
+          filter: "blur(9px)",
+          duration: 0.38,
+          ease: "power2.in",
+        })
+        .fromTo(
+          ".lift-vapor",
+          { scale: 0.65, opacity: 0 },
+          { scale: 1.22, opacity: 1, duration: 0.76, ease: "power2.inOut" },
+          0.12,
+        )
+        .to(
+          ".cover-v3",
+          { opacity: 0, duration: 1.05, ease: "power2.out" },
+          0.58,
+        );
+    } else {
+      live.current = true;
+      finishEntrance();
+    }
+  }
+  function finishEntrance() {
+    setOpened(true);
+    setOpening(false);
+    requestAnimationFrame(() =>
+      main.current
+        ?.querySelector<HTMLButtonElement>(".controls-v3 button")
+        ?.focus({ preventScroll: true }),
+    );
+  }
+  function togglePause() {
+    const value = !pausedRef.current;
+    pausedRef.current = value;
+    setPaused(value);
+    audio.current?.pause(value || document.hidden || dialogPause.current);
+  }
+  function jump(index: number) {
+    drawer.current?.close();
+    if (fallback) {
+      document
+        .getElementById(landmarks[index].id)
+        ?.scrollIntoView({ block: "start" });
+      return;
+    }
+    const engine = world.current;
+    if (engine) engine.clock.navigate(landmarks[index].u * engine.clock.length);
+    if (pausedRef.current) togglePause();
+  }
+  function restart() {
+    if (fallback) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    world.current?.clock.restart();
+    world.current?.resetCamera();
+    if (pausedRef.current) togglePause();
+    setArrival(false);
+  }
+  function showDrawer(type: Drawer) {
+    setPanel(type);
+    dialogPause.current = true;
+    audio.current?.pause(true);
+    drawer.current?.showModal();
+  }
+
+  useEffect(() => {
+    let stop = false,
+      animation = 0,
+      last = 0,
+      quality = 1.25;
+    let slowTime = 0,
+      fastTime = 0,
+      elapsed = 0,
+      audioTicker = 0;
+    let storedContextLost = false;
+    const element = main.current!;
+    const scenes = Array.from(
+      list.current!.querySelectorAll<HTMLElement>(".landmark"),
+    );
+    const media = window.matchMedia(
+      "(max-width: 800px), (prefers-reduced-motion: reduce)",
+    );
+    if (media.matches) {
+      const scheduled = requestAnimationFrame(() => {
+        setFallback(true);
+        setReady(true);
+        setLoaded(100);
+      });
+      return () => cancelAnimationFrame(scheduled);
+    }
+    const cues = scenes.map(buildCue);
+    function accessibleFallback() {
+      setFallback(true);
+      setReady(true);
+      for (const [i, el] of scenes.entries()) {
+        cues[i].paint(1);
+        el.removeAttribute("inert");
+        el.style.removeProperty("--weight");
+      }
+    }
+    const onWheel = (event: WheelEvent) => {
+      if (
+        !live.current ||
+        dialogPause.current ||
+        pausedRef.current ||
+        event.ctrlKey ||
+        storedContextLost
+      )
+        return;
+      event.preventDefault();
+      const delta =
+        event.deltaY *
+        (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 560 : 1);
+      world.current?.clock.wheel(delta);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        !live.current ||
+        !world.current ||
+        dialogPause.current ||
+        pausedRef.current ||
+        event.target instanceof HTMLInputElement
+      )
+        return;
+      if (
+        ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(
+          event.key,
+        )
+      ) {
+        event.preventDefault();
+        if (event.key === "Home" || event.key === "End") {
+          world.current.clock.navigate(
+            event.key === "End" ? world.current.clock.length : 0,
+          );
+          return;
+        }
+        world.current.clock.wheel(
+          ["ArrowDown", "PageDown"].includes(event.key) ? 170 : -170,
+        );
+      }
+    };
+    let touchY: number | null = null;
+    const touchStart = (event: TouchEvent) => {
+      touchY = event.touches[0]?.clientY ?? null;
+    };
+    const touchMove = (event: TouchEvent) => {
+      if (
+        touchY === null ||
+        dialogPause.current ||
+        pausedRef.current ||
+        !live.current ||
+        storedContextLost
+      )
+        return;
+      event.preventDefault();
+      const y = event.touches[0].clientY;
+      world.current?.clock.wheel((touchY - y) * 4);
+      touchY = y;
+    };
+    function visibility() {
+      last = 0;
+      audio.current?.pause(
+        document.hidden || pausedRef.current || dialogPause.current,
+      );
+    }
+    function resize() {
+      world.current?.resize();
+    }
+    function onLost(event: Event) {
+      event.preventDefault();
+      storedContextLost = true;
+      cancelAnimationFrame(animation);
+      accessibleFallback();
+    }
+    function render(now: number) {
+      if (stop || storedContextLost) return;
+      animation = requestAnimationFrame(render);
+      if (document.hidden) return;
+      const engine = world.current;
+      if (!engine) return;
+      const delta = last ? (now - last) / 1000 : 0.016;
+      last = now;
+      if (!live.current && elapsed > 0) return;
+      const frozen = pausedRef.current || dialogPause.current;
+      if (frozen && elapsed > 0) return;
+      const dt = Math.min(Math.max(delta, 0.001), 0.2);
+      elapsed += dt;
+      if (delta > 0.039) {
+        slowTime += dt;
+        fastTime = 0;
+      } else {
+        slowTime = Math.max(0, slowTime - dt * 0.6);
+        fastTime += dt;
+      }
+      if (slowTime > 1.05 && quality > 0.61) {
+        quality = Math.max(0.59, quality * 0.79);
+        engine.quality(quality);
+        slowTime = 0;
+      }
+      if (fastTime > 8 && quality < 1.03) {
+        quality = Math.min(1.25, quality * 1.15);
+        engine.quality(quality);
+        fastTime = 0;
+      }
+      const sample = engine.draw(dt, live.current);
+      const u = sample.progress;
+      const haze = sample.coverOcclusion * (live.current ? 0.37 : 0);
+      element.style.setProperty("--haze", String(haze));
+      element.style.setProperty("--travel", String(u));
+      element.style.setProperty("--storm", String(sample.storm));
+      if (rail.current && !inputHold.current)
+        rail.current.value = String(u * 1000);
+      let best = 0,
+        minDistance = 1;
+      const weights: number[] = [];
+      for (const [index, landmark] of landmarks.entries()) {
+        const diff = u - landmark.u;
+        if (Math.abs(diff) < minDistance) {
+          minDistance = Math.abs(diff);
+          best = index;
+        }
+        const isCrew = landmark.chapter === 6;
+        const widen = isCrew ? 0.65 : 1;
+        const lastBeat = index === landmarks.length - 1;
+        const appear =
+          index === 0 ? 1 : smooth(-0.038 * widen, -0.011 * widen, diff);
+        const depart = lastBeat
+          ? 1
+          : 1 - smooth(0.007 * widen, 0.029 * widen, diff);
+        const weight = clamp(
+          isCrew ? Math.pow(appear * depart, 1.45) : appear * depart,
+          0,
+          1,
+        );
+        const scene = scenes[index];
+        if (debug) weights.push(weight);
+        scene.style.setProperty("--weight", String(weight));
+        scene.toggleAttribute("inert", weight < 0.68);
+        if (weight < 0.004) continue;
+        const reveal =
+          index === 0
+            ? smooth(0, 0.016, u)
+            : smooth(-0.032 * widen, -0.002 * widen, diff);
+        cues[index].paint(reveal);
+        const projected = engine.project(index);
+        const approach = smooth(-0.034, 0.018, diff);
+        const drift = clamp(projected.x * 50 - landmark.side * 22, -18, 18);
+        const side = landmark.side;
+        const screenMargin = 26 - (1 - weight) * 12;
+        const panelX = lastBeat
+          ? 28
+          : isCrew
+            ? 50 + drift * 0.18
+            : clamp(
+                50 +
+                  side * 22 +
+                  drift * 0.55 +
+                  side * smooth(0.005, 0.033, diff) * 7,
+                screenMargin,
+                100 - screenMargin,
+              );
+        const panelY = lastBeat
+          ? 49
+          : isCrew
+            ? 50
+            : clamp(44 - projected.y * 13, 36, 54);
+        const scale = lastBeat
+          ? 0.89 + approach * 0.11
+          : isCrew
+            ? 0.91 + approach * 0.09
+            : 0.65 + approach * 0.43;
+        scene.style.setProperty("--x", panelX + "%");
+        scene.style.setProperty("--y", panelY + "%");
+        scene.style.setProperty("--scale", String(scale));
+        scene.style.setProperty(
+          "--angle",
+          String(side * (1 - approach) * -13) + "deg",
+        );
+        scene.style.setProperty(
+          "--blur",
+          String((1 - smooth(0.13, 0.76, weight)) * 7) + "px",
+        );
+      }
+      if (nearest.current !== best) {
+        nearest.current = best;
+        setActiveChapter(landmarks[best].chapter);
+      }
+      const isArrival = u > 0.989;
+      if (element.dataset.arrived !== String(isArrival)) {
+        element.dataset.arrived = String(isArrival);
+        setArrival(isArrival);
+      }
+      if (elapsed - audioTicker > 0.075) {
+        audioTicker = elapsed;
+        audio.current?.mix(
+          sample.storm,
+          smooth(25, 160, Math.abs(sample.velocity)),
+          smooth(0.4, 0.65, u),
+          smooth(0.944, 1, u),
+        );
+        element.style.setProperty(
+          "--meter",
+          String(
+            muted.current ? 0 : clamp((audio.current?.peak() ?? 0) * 4, 0, 1),
+          ),
+        );
+      }
+      if (debug)
+        canvas.current!.dataset.flight = JSON.stringify({
+          ...sample,
+          frameTime: delta,
+          quality,
+          weights,
+          model: "A350",
+          audio: audio.current?.state() ?? null,
+        });
+    }
+    void createWorld(canvas.current!, (value) => {
+      if (!stop) setLoaded(value);
+    })
+      .then((engine) => {
+        if (stop) {
+          engine.dispose();
+          return;
+        }
+        world.current = engine;
+        engine.setAnchors(landmarks);
+        setReady(true);
+        animation = requestAnimationFrame(render);
+      })
+      .catch(() => {
+        if (!stop) accessibleFallback();
+      });
+    element.addEventListener("wheel", onWheel, { passive: false });
+    element.addEventListener("touchstart", touchStart, { passive: true });
+    element.addEventListener("touchmove", touchMove, { passive: false });
+    window.addEventListener("resize", resize);
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("visibilitychange", visibility);
+    canvas.current!.addEventListener("webglcontextlost", onLost);
+    const canvasElement = canvas.current!;
+    return () => {
+      stop = true;
+      cancelAnimationFrame(animation);
+      cues.forEach((cue) => cue.dispose());
+      world.current?.dispose();
+      world.current = null;
+      audio.current?.dispose();
+      audio.current = null;
+      element.removeEventListener("wheel", onWheel);
+      element.removeEventListener("touchstart", touchStart);
+      element.removeEventListener("touchmove", touchMove);
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("visibilitychange", visibility);
+      canvasElement.removeEventListener("webglcontextlost", onLost);
+    };
+  }, []);
+
+  return (
+    <main
+      ref={main}
+      className={`aeroscope ${fallback ? "static-flight" : ""} ${opened ? "is-open" : ""}`}
+    >
+      <canvas className="flight-world" ref={canvas} aria-hidden="true" />
+      <div className="mist-pass" aria-hidden="true" />
+      <div className="film-edges" aria-hidden="true" />
+      <header className="flight-head">
+        <a
+          className="airmark"
+          href="#"
+          onClick={(event) => {
+            event.preventDefault();
+            if (opened) jump(0);
+          }}
+        >
+          <svg viewBox="0 0 30 30" aria-hidden="true">
+            <path d="m3 21 12-17 12 17M8 21h14m-13 4h12" />
+          </svg>
+          AeroScope
+        </a>
+        <span className="flight-code micro">
+          FLIGHT STUDY <i /> UNITED STATES / 2015
+        </span>
+        {opened && (
+          <div className="controls-v3">
+            <button
+              onClick={() => changeSound(!sound)}
+              aria-label={sound ? "Mute ambience" : "Enable ambience"}
+              aria-pressed={sound}
+            >
+              <span className="meter" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+              {sound ? "SOUND ON" : "SOUND OFF"}
+            </button>
+            {!fallback && (
+              <button onClick={togglePause}>
+                {paused ? "RESUME" : "PAUSE"}
+              </button>
+            )}
+            <button onClick={() => showDrawer("route")}>
+              FLIGHT PLAN <b>+</b>
+            </button>
+          </div>
+        )}
+      </header>
+      <div className="world-typography" ref={list} inert={!opened}>
+        {landmarks.map((landmark, index) => (
+          <article
+            id={landmark.id}
+            key={landmark.id}
+            className={`landmark ${landmark.chapter === 6 ? "crew-v3" : ""} ${landmark.chapter === 7 ? "arrival-v3" : ""} ${index === 0 ? "departure-v3" : ""}`}
+            aria-label={landmark.label}
+          >
+            <div className="landmark-index micro">
+              <span>{String(landmark.chapter + 1).padStart(2, "0")}</span>
+              <i />
+              {chapters[landmark.chapter].name}
+            </div>
+            <LandmarkContent index={index} portraits={portraits} />
+            {landmark.chapter === 7 && (
+              <button className="replay-v3 micro" onClick={restart}>
+                ↺ REPLAY FLIGHT
+              </button>
+            )}
+          </article>
+        ))}
+      </div>
+      {opened && (
+        <footer className="flight-foot">
+          <div className="status-v3 micro">
+            <span className="signal" />
+            <strong>
+              {arrival
+                ? "Arrived"
+                : paused
+                  ? "Paused"
+                  : chapters[activeChapter].name}
+            </strong>
+            <span>{String(activeChapter + 1).padStart(2, "0")} / 08</span>
+          </div>
+          {!fallback && (
+            <div className="route-rail">
+              <span className="micro route-hint">
+                SCROLL TO ACCELERATE <span>↓</span>
+              </span>
+              <input
+                type="range"
+                ref={rail}
+                min="0"
+                max="1000"
+                defaultValue="0"
+                aria-label="Flight progress"
+                onPointerDown={() => {
+                  inputHold.current = true;
+                }}
+                onPointerUp={() => {
+                  inputHold.current = false;
+                }}
+                onPointerCancel={() => {
+                  inputHold.current = false;
+                }}
+                onChange={(event) => {
+                  const engine = world.current;
+                  if (engine) {
+                    engine.clock.navigate(
+                      (Number(event.target.value) / 1000) * engine.clock.length,
+                    );
+                    if (pausedRef.current) togglePause();
+                  }
+                }}
+              />
+            </div>
+          )}
+          <button
+            onClick={() => showDrawer("evidence")}
+            className="micro evidence-v3"
+          >
+            EVIDENCE &amp; SOURCES ↗
+          </button>
+        </footer>
+      )}
+      {!opened && (
+        <div className="cover-v3">
+          <div className="cover-grid" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </div>
+          <div className="intro-inner">
+            <p className="intro-kicker micro">
+              <span className="signal" /> AEROSCOPE / FLIGHT 001
+            </p>
+            <h1>
+              Beyond
+              <span>
+                the Delay<span>.</span>
+              </span>
+            </h1>
+            <p className="intro-sub">A journey through 5.8 million flights.</p>
+            <div className="intro-actions">
+              <button
+                className="explore-v3"
+                disabled={!ready || opening}
+                onClick={() => enter(true)}
+              >
+                <span>{ready ? "Explore" : "Preparing flight"}</span>
+                <span aria-hidden="true">{ready ? "↗" : loaded + "%"}</span>
+              </button>
+              <button
+                className="silent-v3"
+                disabled={!ready || opening}
+                onClick={() => enter(false)}
+              >
+                Explore muted
+              </button>
+            </div>
+            <div className="load-v3 micro" role="status">
+              <span>
+                <i style={{ width: loaded + "%" }} />
+              </span>
+              {!ready
+                ? "LOADING AIRCRAFT & ATMOSPHERE"
+                : fallback
+                  ? "READABLE EDITION"
+                  : "SOUND ON FOR THE FULL EXPERIENCE"}
+            </div>
+          </div>
+          <span className="cover-foot-left micro">
+            DEPI · DATA ANALYSIS TRACK · ROUND 5
+          </span>
+          <span className="cover-foot-right micro">01 / DEPARTURE</span>
+          <div className="lift-vapor" aria-hidden="true" />
+        </div>
+      )}
+      {audioIssue && (
+        <p className="audio-warning micro" role="status">
+          AMBIENCE UNAVAILABLE · FLIGHT CONTINUES SILENTLY
+        </p>
+      )}
+      <dialog
+        ref={drawer}
+        className="v3-drawer"
+        onClose={() => {
+          dialogPause.current = false;
+          audio.current?.pause(pausedRef.current || document.hidden);
+        }}
+      >
+        <button
+          className="close-v3"
+          aria-label="Close dialog"
+          onClick={() => drawer.current?.close()}
+        >
+          ×
+        </button>
+        <p className="micro">AEROSCOPE / FLIGHT 001</p>
+        <h2>{panel === "route" ? "Flight plan" : "Evidence"}</h2>
+        {panel === "route" ? (
+          <ol>
+            {chapters.map((chapter, i) => (
+              <li key={chapter.name}>
+                <button onClick={() => jump(chapter.index)}>
+                  <span className="micro">0{i + 1}</span>
+                  {chapter.name}
+                  <span>↗</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <>
+            <p>
+              Historical U.S. domestic flights in 2015. Arrival delay uses
+              eligible completed flights and a 15-minute threshold. Cancellation
+              rates use all scheduled flights.
+            </p>
+            <p>
+              <a href={evidence}>Reference results ↗</a> ·{" "}
+              <a href={source + "/tree/main/Power_BI"}>Original report ↗</a> ·{" "}
+              <a href="/ASSET_CREDITS.md">Asset credits ↗</a>
+            </p>
+            {questions.map((question) => (
+              <details key={question.id}>
+                <summary>{question.question}</summary>
+                <p>{question.reference_answer}</p>
+                {question.missing && <p>{question.missing}</p>}
+              </details>
+            ))}
+          </>
+        )}
+      </dialog>
+    </main>
+  );
+}

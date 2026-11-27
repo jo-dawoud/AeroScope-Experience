@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import Flight from "@/components/v2/Flight";
+import Flight from "@/components/v3/Flight";
 import team from "@/data/team.json";
 
 export default function Home() {

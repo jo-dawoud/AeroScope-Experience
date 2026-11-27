@@ -1,0 +1,534 @@
+import * as T from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { FlightClock, clamp, damp, smooth } from "./motion";
+
+const up = new T.Vector3(0, 1, 0);
+const glbNose = new T.Vector3(1, 0, 0);
+const forwardAxis = new T.Vector3(0, 0, -1);
+const correction = new T.Quaternion().setFromUnitVectors(glbNose, forwardAxis);
+const fogDay = new T.Color("#badbf0"),
+  fogStorm = new T.Color("#718fae");
+const vertex = `
+varying vec3 skyDirection;
+void main() {
+  skyDirection = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+}`;
+const fragment = `
+varying vec3 skyDirection;
+uniform float storm;
+uniform float arrival;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){
+  vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);
+}
+void main(){
+  vec3 d=normalize(skyDirection);
+  float elevation=d.y;
+  vec3 horizon=mix(vec3(.795,.886,.95), vec3(.55,.667,.78),storm);
+  vec3 zenith=mix(vec3(.27,.56,.795),vec3(.25,.39,.55),storm);
+  zenith=mix(zenith,vec3(.47,.68,.83),arrival*.42);
+  vec3 c=mix(horizon,zenith,smoothstep(-.14,.68,elevation));
+  c=mix(c,mix(vec3(.65,.80,.91),vec3(.43,.56,.70),storm),smoothstep(.01,.58,-elevation));
+  vec3 s=normalize(vec3(-.52,.32,-.84));
+  float sun=max(0.,dot(d,s));
+  c+=vec3(.19,.16,.112)*pow(sun,10.)+vec3(.17,.15,.11)*pow(sun,62.);
+  c+=vec3(.38,.34,.28)*smoothstep(.9990,.99955,sun)*(1.-storm*.85);
+  vec2 p=d.xz/(max(.07,elevation)+.13);
+  float cirrus=noise(p*3.7)+noise(p*9.)*.42+noise(p*17.)*.18;
+  c=mix(c,vec3(.91,.95,1.),smoothstep(.84,1.34,cirrus)*smoothstep(.02,.35,elevation)*(.25-storm*.1));
+  gl_FragColor=vec4(c,1.);
+}`;
+
+type Cloud = { sprite: T.Sprite; u: number };
+type Anchor = { position: T.Vector3; u: number; side: number };
+export type FlightSample = {
+  distance: number;
+  length: number;
+  progress: number;
+  velocity: number;
+  storm: number;
+  alignment: number;
+  chase: number;
+  heading: number;
+  position: number[];
+  camera: number[];
+  modelForward: number[];
+  tangent: number[];
+  dt: number;
+  visibleClouds: number;
+  coverOcclusion: number;
+};
+
+export async function createWorld(
+  canvas: HTMLCanvasElement,
+  onLoad: (percent: number) => void,
+) {
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: "high-performance",
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.45));
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  const scene = new T.Scene();
+  scene.fog = new T.FogExp2(fogDay, 0.00265);
+  const studio = new RoomEnvironment();
+  const pmrem = new T.PMREMGenerator(renderer);
+  const environment = pmrem.fromScene(studio, 0.06);
+  studio.dispose();
+  pmrem.dispose();
+  scene.environment = environment.texture;
+  scene.environmentIntensity = 0.85;
+  const sun = new T.DirectionalLight("#fff3dc", 2.7);
+  sun.position.set(-80, 100, 50);
+  scene.add(sun, new T.HemisphereLight("#e8f6ff", "#93b3d8", 1.27));
+  const sky = new T.Mesh(
+    new T.SphereGeometry(945, 24, 16),
+    new T.ShaderMaterial({
+      uniforms: { storm: { value: 0 }, arrival: { value: 0 } },
+      side: T.BackSide,
+      depthWrite: false,
+      vertexShader: vertex,
+      fragmentShader: fragment,
+    }),
+  );
+  sky.renderOrder = -3;
+  scene.add(sky);
+
+  const manager = new T.LoadingManager();
+  manager.onProgress = (_, loaded, total) =>
+    onLoad(Math.min(99, Math.round((loaded / total) * 100)));
+  const loader = new GLTFLoader(manager);
+  const textures = new T.TextureLoader(manager);
+  let gltf, maps: T.Texture[];
+  try {
+    const [aircraft, ...cloudMaps] = await Promise.all([
+      loader.loadAsync("/models/a350.glb"),
+      ...Array.from({ length: 8 }, (_, i) =>
+        textures.loadAsync("/clouds/bank-" + i + ".webp"),
+      ),
+    ]);
+    gltf = aircraft;
+    maps = cloudMaps;
+  } catch (error) {
+    sky.geometry.dispose();
+    sky.material.dispose();
+    environment.dispose();
+    renderer.dispose();
+    throw error;
+  }
+  const aircraft = gltf.scene;
+  const bounds = new T.Box3().setFromObject(aircraft);
+  const center = bounds.getCenter(new T.Vector3());
+  const size = bounds.getSize(new T.Vector3());
+  // glTF scene bounds and vertex distribution identify +X as the nose.
+  aircraft.position.sub(center);
+  aircraft.traverse((node) => {
+    if (node instanceof T.Mesh) {
+      for (const material of Array.isArray(node.material)
+        ? node.material
+        : [node.material]) {
+        if (material instanceof T.MeshStandardMaterial) {
+          material.roughness = 0.46;
+          material.metalness = 0.13;
+          material.envMapIntensity = 1.22;
+        }
+      }
+    }
+  });
+  const fit = new T.Group();
+  fit.add(aircraft);
+  fit.quaternion.copy(correction);
+  fit.scale.setScalar(20.3 / size.z);
+  const bankFrame = new T.Group();
+  bankFrame.add(fit);
+  const jet = new T.Group();
+  jet.add(bankFrame);
+  scene.add(jet);
+
+  const route = new T.CatmullRomCurve3(
+    Array.from(
+      { length: 27 },
+      (_, i) =>
+        new T.Vector3(
+          137 * Math.sin(i * 0.53) - 137 * Math.sin(0),
+          40 + 35 * Math.sin(i * 0.46) + 17 * Math.sin(i * 0.89),
+          -i * 255,
+        ),
+    ),
+    false,
+    "centripetal",
+  );
+  route.arcLengthDivisions = 7000;
+  route.updateArcLengths();
+  const clock = new FlightClock(route.getLength());
+  const camera = new T.PerspectiveCamera(42, 1, 0.17, 1040);
+  const viewFocus = new T.Vector3(),
+    chasePosition = new T.Vector3();
+  const p = new T.Vector3(),
+    tangent = new T.Vector3(),
+    later = new T.Vector3(),
+    right = new T.Vector3(),
+    target = new T.Vector3();
+  const front = new T.Vector3(),
+    cameraOffset = new T.Vector3(),
+    craftWorld = new T.Quaternion(),
+    look = new T.Matrix4();
+  const projection = new T.Vector3();
+  let random = 94276;
+  function rng() {
+    random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+    return random / 4294967296;
+  }
+  const materials = maps.map((map) => {
+    map.colorSpace = T.SRGBColorSpace;
+    return new T.SpriteMaterial({
+      map,
+      depthWrite: false,
+      transparent: true,
+      alphaTest: 0.008,
+      toneMapped: false,
+    });
+  });
+  const clouds: Cloud[] = [];
+  const pathRight = new T.Vector3();
+  function cloud(
+    u: number,
+    x: number,
+    y: number,
+    width: number,
+    variation: number,
+  ) {
+    const routeU = Math.min(u, 1);
+    const direction = route.getTangentAt(routeU);
+    const f = route
+      .getPointAt(routeU)
+      .addScaledVector(direction, Math.max(0, u - 1) * clock.length);
+    pathRight.crossVectors(direction, up).normalize();
+    const sprite = new T.Sprite(materials[variation % materials.length]);
+    sprite.position.copy(f).addScaledVector(pathRight, x);
+    sprite.position.y += y;
+    sprite.scale.set(width, width * (0.7 + rng() * 0.19), 1);
+    sprite.visible = false;
+    scene.add(sprite);
+    clouds.push({ sprite, u });
+  }
+  // Lower cloud deck, corridor banks, and high wisps occupy distinct depth bands.
+  for (let i = 0; i < 355; i++) {
+    const u = i / 355,
+      side = i % 2 ? 1 : -1;
+    cloud(u, side * (25 + rng() * 166), -23 - rng() * 31, 77 + rng() * 86, i);
+    if (i % 2 === 0)
+      cloud(
+        u,
+        -side * (25 + rng() * 70),
+        -10 + rng() * 34,
+        40 + rng() * 66,
+        i + 3,
+      );
+    if (i % 6 === 0)
+      cloud(
+        u,
+        side * (126 + rng() * 180),
+        38 + rng() * 85,
+        120 + rng() * 84,
+        i + 5,
+      );
+  }
+  for (const [i, u] of [
+    0.068, 0.182, 0.304, 0.389, 0.459, 0.642, 0.874, 0.963,
+  ].entries()) {
+    cloud(u, 7, -5, 138, i + 2);
+    cloud(u + 0.004, -17, 1, 94, i + 5);
+  }
+  for (let i = 0; i < 21; i++) {
+    const u = 1.006 + i * 0.0037,
+      side = i % 2 ? 1 : -1;
+    cloud(u, side * (56 + rng() * 117), -37 - rng() * 25, 80 + rng() * 86, i);
+  }
+  const streakData = new Float32Array(36 * 6);
+  const streakGeo = new T.BufferGeometry().setAttribute(
+    "position",
+    new T.BufferAttribute(streakData, 3),
+  );
+  const streakMat = new T.LineBasicMaterial({
+    color: 0xf6fcff,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const streaks = new T.LineSegments(streakGeo, streakMat);
+  streaks.frustumCulled = false;
+  scene.add(streaks);
+  const streakSeeds = Array.from({ length: 36 }, () => [
+    rng() - 0.5,
+    rng() - 0.5,
+    rng(),
+  ]);
+  const dataPoints = new Float32Array(980 * 3);
+  for (let i = 0; i < dataPoints.length; i += 3) {
+    const dataU = 0.229 + rng() * 0.21;
+    const point = route.getPointAt(dataU);
+    point.x += (rng() - 0.5) * 116;
+    point.y += (rng() - 0.5) * 42;
+    point.toArray(dataPoints, i);
+  }
+  const field = new T.Points(
+    new T.BufferGeometry().setAttribute(
+      "position",
+      new T.BufferAttribute(dataPoints, 3),
+    ),
+    new T.PointsMaterial({
+      color: "#e8f8ff",
+      size: 0.31,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    }),
+  );
+  scene.add(field);
+  const anchors: Anchor[] = [];
+  const anchorPoint = new T.Vector3(),
+    anchorRight = new T.Vector3();
+  function setAnchors(sections: { u: number; side: number }[]) {
+    anchors.length = 0;
+    for (const section of sections) {
+      const u = clamp(section.u + 0.0065, 0, 1);
+      route.getPointAt(u, anchorPoint);
+      anchorRight.crossVectors(route.getTangentAt(u), up).normalize();
+      anchors.push({
+        ...section,
+        position: anchorPoint
+          .clone()
+          .addScaledVector(anchorRight, section.side * 24)
+          .addScaledVector(up, 7),
+      });
+    }
+  }
+  function project(index: number) {
+    projection.copy(anchors[index].position).project(camera);
+    return projection;
+  }
+
+  let lastRoll = 0,
+    currentRail = 0,
+    elapsed = 0,
+    entrance = 0,
+    initialized = false;
+  let frameDt = 0;
+  let running = true;
+  function draw(
+    dt: number,
+    live: boolean,
+    inspectionAngle?: number,
+  ): FlightSample {
+    frameDt = dt;
+    if (live && running) {
+      const steps = Math.max(1, Math.ceil(dt / 0.03));
+      for (let i = 0; i < steps; i++) clock.advance(dt / steps);
+    }
+    if (live && running) elapsed += dt;
+    entrance = damp(entrance, live ? 1 : 0, 1.7, dt);
+    const u = clock.distance / clock.length;
+    route.getPointAt(u, p);
+    route.getTangentAt(clamp(u, 0.0001, 0.9999), tangent);
+    route.getTangentAt(clamp(u + 0.006, 0.0001, 0.9999), later);
+    right.crossVectors(tangent, up).normalize();
+    const storm = smooth(0.333, 0.365, u) * (1 - smooth(0.424, 0.477, u));
+    const finish = smooth(0.92, 0.985, u);
+    const targetBank = clamp(
+      -later.dot(right) * 9 * (0.65 + Math.abs(clock.speed) / 230),
+      -0.54,
+      0.54,
+    );
+    lastRoll = damp(lastRoll, targetBank, 3.1, dt);
+    jet.position.copy(p);
+    look.lookAt(new T.Vector3(), tangent, up);
+    jet.quaternion.setFromRotationMatrix(look);
+    bankFrame.rotation.z = lastRoll + 0.018 * Math.sin(elapsed * 1.8);
+    bankFrame.position.y = 0.2 * Math.sin(elapsed * 1.65);
+    fit.getWorldQuaternion(craftWorld);
+    front.copy(glbNose).applyQuaternion(craftWorld);
+    let rail = 0;
+    for (const a of anchors) {
+      rail += a.side * Math.exp(-Math.pow((u - a.u) / 0.018, 2));
+    }
+    currentRail = damp(currentRail, clamp(rail, -1, 1), 3, dt);
+    const close = 1 - smooth(0, 0.085, u);
+    const trailing =
+      43 +
+      finish * 14 +
+      Math.min(12, Math.max(0, clock.speed - IDLE_FOR_FOV) * 0.05);
+    chasePosition
+      .copy(p)
+      .addScaledVector(tangent, -trailing)
+      .addScaledVector(right, 6.8 * currentRail - 2.4);
+    chasePosition.y += 10.2 + finish * 8;
+    target
+      .copy(p)
+      .addScaledVector(tangent, 24)
+      .addScaledVector(right, 5.7 * currentRail);
+    target.y += 1;
+    if (entrance < 0.995) {
+      // Connect the cover's three-quarter view to the chase rail in one camera move.
+      const coverOffset = new T.Vector3()
+        .copy(p)
+        .addScaledVector(tangent, -28)
+        .addScaledVector(right, 34);
+      coverOffset.y += 9;
+      chasePosition.lerp(coverOffset, (1 - entrance) * close);
+      const screenRight = p.clone().sub(coverOffset).cross(up).normalize();
+      const coverFocus = p
+        .clone()
+        .addScaledVector(screenRight, -14.5)
+        .addScaledVector(up, 2);
+      target.lerp(coverFocus, (1 - entrance) * close);
+    }
+    if (inspectionAngle !== undefined) {
+      chasePosition
+        .copy(p)
+        .addScaledVector(tangent, -44 * Math.cos(inspectionAngle))
+        .addScaledVector(right, 44 * Math.sin(inspectionAngle));
+      chasePosition.y += 13;
+      target.copy(p);
+    }
+    if (!initialized || inspectionAngle !== undefined) {
+      camera.position.copy(chasePosition);
+      viewFocus.copy(target);
+      initialized = true;
+    } else {
+      camera.position.lerp(chasePosition, 1 - Math.exp(-dt * 6.4));
+      viewFocus.lerp(target, 1 - Math.exp(-dt * 7.2));
+    }
+    camera.lookAt(viewFocus);
+    camera.updateMatrixWorld();
+    sky.position.copy(camera.position);
+    sky.material.uniforms.storm.value = storm;
+    sky.material.uniforms.arrival.value = finish;
+    (scene.fog as T.FogExp2).color.copy(fogDay).lerp(fogStorm, storm);
+    (scene.fog as T.FogExp2).density = 0.0026 + 0.0008 * storm;
+    const cloudTint = new T.Color().setRGB(
+      1 - storm * 0.265,
+      1 - storm * 0.16,
+      1 - storm * 0.06,
+    );
+    for (const material of materials) material.color.copy(cloudTint);
+    let visibleClouds = 0,
+      coverOcclusion = 0;
+    for (const entry of clouds) {
+      const distanceSquared = entry.sprite.position.distanceToSquared(
+        camera.position,
+      );
+      entry.sprite.visible =
+        entry.u > u - 0.028 &&
+        entry.u < u + 0.102 &&
+        distanceSquared < 640 * 640 &&
+        (live || entry.u > 0.012 || distanceSquared > 100 * 100);
+      if (entry.sprite.visible) {
+        visibleClouds++;
+        const distance = entry.sprite.position.distanceTo(camera.position);
+        coverOcclusion = Math.max(
+          coverOcclusion,
+          (1 - smooth(10, 48, distance)) * 0.78,
+        );
+      }
+    }
+    field.material.opacity =
+      smooth(0.215, 0.248, u) * (1 - smooth(0.407, 0.443, u)) * 0.83;
+    field.visible = field.material.opacity > 0.005;
+    const boost = smooth(42, 155, Math.abs(clock.speed));
+    streakMat.opacity = boost * 0.23;
+    streaks.visible = boost > 0.01 && entrance > 0.8;
+    if (streaks.visible) {
+      for (const [i, [x, y, z]] of streakSeeds.entries()) {
+        const depth = ((((z + 1 - elapsed * 0.43) % 1) + 1) % 1) * 145;
+        const point = p
+          .clone()
+          .addScaledVector(tangent, depth - 15)
+          .addScaledVector(right, x * 98);
+        point.y += y * 46;
+        const end = point.clone().addScaledVector(tangent, -3 - boost * 13);
+        point.toArray(streakData, i * 6);
+        end.toArray(streakData, i * 6 + 3);
+      }
+      streakGeo.attributes.position.needsUpdate = true;
+    }
+    renderer.render(scene, camera);
+    return {
+      distance: clock.distance,
+      length: clock.length,
+      progress: u,
+      velocity: clock.speed,
+      storm,
+      alignment: front.dot(tangent),
+      chase: cameraOffset.copy(camera.position).sub(p).dot(tangent),
+      heading: tangent.x,
+      position: p.toArray(),
+      camera: camera.position.toArray(),
+      tangent: tangent.toArray(),
+      modelForward: front.toArray(),
+      dt: frameDt,
+      visibleClouds,
+      coverOcclusion,
+    };
+  }
+
+  function resize() {
+    const w = canvas.clientWidth || innerWidth,
+      h = canvas.clientHeight || innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+  }
+  function quality(ratio: number) {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, ratio));
+    resize();
+  }
+  function dispose() {
+    const pool = new Set<T.Material>();
+    scene.traverse((node) => {
+      if (
+        node instanceof T.Mesh ||
+        node instanceof T.LineSegments ||
+        node instanceof T.Points
+      ) {
+        node.geometry.dispose();
+        (Array.isArray(node.material)
+          ? node.material
+          : [node.material]
+        ).forEach((m) => pool.add(m));
+      }
+    });
+    for (const material of materials) pool.add(material);
+    for (const material of pool) {
+      if (material instanceof T.MeshStandardMaterial) material.map?.dispose();
+      material.dispose();
+    }
+    maps.forEach((map) => map.dispose());
+    environment.dispose();
+    renderer.dispose();
+  }
+  resize();
+  onLoad(100);
+  return {
+    clock,
+    draw,
+    resize,
+    quality,
+    dispose,
+    setAnchors,
+    project,
+    pause: (value: boolean) => {
+      running = !value;
+    },
+    resetCamera: () => {
+      initialized = false;
+    },
+  };
+}
+const IDLE_FOR_FOV = 32;
