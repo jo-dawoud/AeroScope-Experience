@@ -467,10 +467,15 @@ export async function createWorld(
     }
     currentRail = damp(currentRail, clamp(rail, -1, 1), 3, dt);
     const close = 1 - smooth(0, 0.085, u);
+    const reverseSpeed = Math.max(0, -clock.speed);
+    // In reverse, camera damping brings the aircraft closer to the lens. Lead
+    // the chase position backward by its damping lag to keep the whole jet in view.
+    const reverseLead = reverseSpeed / 6.4 + 7 * smooth(15, 75, reverseSpeed);
     const trailing =
       43 +
       finish * 14 +
       crew * 9 +
+      reverseLead +
       Math.min(12, Math.max(0, clock.speed - IDLE_FOR_FOV) * 0.05);
     chasePosition
       .copy(p)

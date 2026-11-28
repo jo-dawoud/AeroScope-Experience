@@ -104,6 +104,8 @@ try {
       [0.998, "arrival", "landing"],
     ];
     for (const [position, name, id] of intervals) {
+      const overlap = name === "two-landmarks";
+      const transition = /approach|exit/.test(name) || overlap;
       await page.locator("input[type=range]").evaluate((slider, point) => {
         Object.getOwnPropertyDescriptor(
           HTMLInputElement.prototype,
@@ -112,7 +114,7 @@ try {
         slider.dispatchEvent(new Event("input", { bubbles: true }));
       }, position);
       await page.waitForFunction(
-        ({ id, position }) => {
+        ({ id, position, overlap, transition }) => {
           const flight = JSON.parse(
             document.querySelector("canvas").dataset.flight,
           );
@@ -120,10 +122,14 @@ try {
           return (
             Math.abs(flight.progress - position) < 0.0024 &&
             Math.abs(flight.velocity) < 45 &&
-            cue?.weight > 0.03
+            cue?.weight > (transition ? 0.03 : 0.9) &&
+            (!overlap || (
+              cue.weight >= 0.07 &&
+              flight.landmarks.some((candidate) => candidate.id === "q-b" && candidate.weight >= 0.07)
+            ))
           );
         },
-        { id, position },
+        { id, position, overlap, transition },
         { timeout: 26000 },
       );
       const sample = await read(page);
@@ -191,10 +197,15 @@ try {
           await article.locator("[data-number]").allTextContents(),
           ["24.96", "20.17", "14.34"],
         );
+      if (overlap) await page.evaluate(() => {
+        const pause = [...document.querySelectorAll(".controls-v3 button")].find((button) => button.textContent === "PAUSE");
+        pause.click();
+      });
       await page.screenshot({
         path: `${folder}/${width}-${name}.jpg`,
         quality: 90,
       });
+      if (overlap) await page.getByRole("button", { name: "RESUME", exact: true }).click();
       frames.push({ width, name, sample });
       count++;
     }
@@ -217,6 +228,8 @@ try {
     const separate = (a, b) => Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom);
     for (const sample of continuous) {
       assert.ok(sample.aircraftBounds, `A350 projects at ${sample.progress}`);
+      if (sample.velocity < -45 && sample.velocity > -90)
+        assert.ok(sample.aircraftBounds.bottom < height, `Reverse wheel keeps the aircraft in view at ${sample.progress}`);
       coverage.add(Math.min(19, Math.floor(sample.progress * 20)));
       if (sample.coverBounds?.opacity > 0.025) assert.ok(sample.coverBounds.clearance >= 20, JSON.stringify(sample.coverBounds));
       if (sample.rects.length === 2 && sample.rects.every((entry) => entry.opacity > 0.045)) overlaps++;
