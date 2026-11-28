@@ -337,7 +337,7 @@ input:focus-visible {
 }
 .departure-v3 h2 {
   font-size: clamp(80px, 8.65vw, 166px);
-  line-height: 0.87;
+  line-height: 1;
 }
 .departure-v3 h2 em {
   font-size: 0.91em;
@@ -568,7 +568,7 @@ input:focus-visible {
 }
 .portrait-type h2 {
   font-size: clamp(45px, 6.15vw, 115px);
-  margin: 15px 0 5px;
+  margin: 12px 0 9px;
 }
 .portrait-type h2 .family {
   font:
@@ -577,16 +577,28 @@ input:focus-visible {
   letter-spacing: -0.065em;
   color: #215881;
 }
+.crew-roles {
+  display: grid;
+  gap: 3px;
+  padding: 0;
+  list-style: none;
+}
 .crew-role {
-  font-size: clamp(13px, 1.25vw, 22px);
+  font-size: clamp(23px, 1.55vw, 28px);
+  line-height: 1.35;
   font-weight: 600;
 }
 .crew-detail {
-  margin-top: 7px;
-  font-size: clamp(11px, 1vw, 17px);
+  max-width: 43ch;
+  margin-top: 11px;
+  font-size: clamp(21px, 1.27vw, 24px);
+  font-weight: 500;
+  line-height: 1.42;
+  color: #194461;
 }
 .arrival-v3 h2 {
   font-size: clamp(68px, 7vw, 133px);
+  line-height: 1.02;
 }
 .arrival-qr {
   display: flex;
@@ -635,7 +647,7 @@ input:focus-visible {
 }
 .intro-inner {
   position: absolute;
-  left: 8vw;
+  left: calc(8vw - var(--cover-inset, 0px));
   top: 50%;
   transform: translateY(-48%);
   z-index: 1;
@@ -648,13 +660,15 @@ input:focus-visible {
   letter-spacing: 0.21em;
 }
 .intro-inner h1 {
-  font: 600 clamp(96px, 12.1vw, 228px)/0.77 var(--display);
+  display: grid;
+  gap: 0.055em;
+  font: 600 clamp(86px, 12.1vw, 228px)/0.95 var(--display);
   letter-spacing: -0.103em;
   margin-left: -0.047em;
   padding-right: 0.1em;
   color: #153751;
 }
-.intro-inner h1 > span {
+.intro-title-second {
   display: block;
   font:
     italic 400 0.83em/0.96 Georgia,
@@ -663,7 +677,7 @@ input:focus-visible {
   letter-spacing: -0.102em;
   margin-left: 0.012em;
 }
-.intro-inner h1 > span > span {
+.intro-title-second > span {
   color: #386c90;
 }
 .intro-sub {
@@ -956,8 +970,12 @@ input:focus-visible {
   .portrait-type .micro {
     font-size: 7px;
   }
-  .crew-detail,
-  .crew-role,
+  .crew-role {
+    font-size: 14px;
+  }
+  .crew-detail {
+    font-size: 13px;
+  }
   .ring-notes {
     font-size: 10px;
   }

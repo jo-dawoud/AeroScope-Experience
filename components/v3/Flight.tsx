@@ -4,6 +4,7 @@ import gsap from "gsap";
 import { createWorld } from "./world";
 import { createAmbience } from "./audio";
 import { clamp, cuePose, cueWindow, damp, smooth } from "./motion";
+import { clearance, composePanel, type PanelLayout } from "./composition";
 import {
   chapters,
   evidence,
@@ -21,6 +22,42 @@ const fmt = new Intl.NumberFormat("en-US");
 const debug =
   process.env.NODE_ENV !== "production" ||
   process.env.NEXT_PUBLIC_FLIGHT_DIAGNOSTICS === "1";
+
+function measurePanel(scene: HTMLElement, crew: boolean): PanelLayout {
+  const width = scene.offsetWidth;
+  const height = scene.offsetHeight;
+  const parts = crew
+    ? Array.from(
+        scene.querySelectorAll<HTMLElement>("[data-compose]"),
+        (part) => {
+          let left = 0,
+            top = 0;
+          let node: HTMLElement | null = part;
+          while (node && node !== scene) {
+            left += node.offsetLeft;
+            top += node.offsetTop;
+            node = node.offsetParent as HTMLElement | null;
+          }
+          return {
+            name: part.dataset.compose!,
+            left: left - 7,
+            top: top - 4,
+            right: left + Math.max(part.offsetWidth, part.scrollWidth) + 7,
+            bottom: top + Math.max(part.offsetHeight, part.scrollHeight) + 7,
+          };
+        },
+      )
+    : [
+        {
+          name: "landmark",
+          left: -9,
+          top: -6,
+          right: Math.max(width, scene.scrollWidth) + 11,
+          bottom: Math.max(height, scene.scrollHeight) + 8,
+        },
+      ];
+  return { width, height, parts };
+}
 
 function buildCue(element: HTMLElement, index: number) {
   const main = element.querySelectorAll("[data-word] > span, [data-word] > em");
@@ -187,7 +224,8 @@ export default function Flight({
 }) {
   const main = useRef<HTMLElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
-    list = useRef<HTMLDivElement>(null);
+    list = useRef<HTMLDivElement>(null),
+    intro = useRef<HTMLDivElement>(null);
   const drawer = useRef<HTMLDialogElement>(null),
     rail = useRef<HTMLInputElement>(null);
   const world = useRef<World | null>(null),
@@ -415,10 +453,9 @@ export default function Flight({
         document.hidden || pausedRef.current || dialogPause.current,
       );
     }
+    let layoutDirty = true;
     function resize() {
-      width = element.clientWidth;
-      height = element.clientHeight;
-      world.current?.resize();
+      layoutDirty = true;
     }
     function onLost(event: Event) {
       event.preventDefault();
@@ -431,7 +468,19 @@ export default function Flight({
       visible: false,
       inert: false,
       projectionY: 0,
+      lift: 0,
     }));
+    let layouts: PanelLayout[] = [];
+    const observer = new ResizeObserver(resize);
+    scenes.forEach((scene) => {
+      observer.observe(scene);
+      if (scene.classList.contains("crew-v3"))
+        scene
+          .querySelectorAll("[data-compose]")
+          .forEach((part) => observer.observe(part));
+    });
+    if (intro.current) observer.observe(intro.current);
+    void document.fonts.ready.then(resize);
     const accents = new Set([
       "departure",
       "normalize",
@@ -445,8 +494,10 @@ export default function Flight({
       previousChapter = 0,
       railValue = -1,
       seekOpacity = 1;
-    let width = element.clientWidth,
-      height = element.clientHeight;
+    const screen = { width: 1, height: 1, header: 77, perspective: 1000 };
+    let introWidth = 0,
+      introHeight = 0,
+      introInset = 0;
     function render(now: number) {
       if (stop || storedContextLost) return;
       animation = requestAnimationFrame(render);
@@ -455,10 +506,24 @@ export default function Flight({
       if (!engine) return;
       const delta = last ? (now - last) / 1000 : 0.016;
       last = now;
-      if (!live.current && elapsed > 0) return;
       const frozen = pausedRef.current || dialogPause.current;
-      if (frozen && elapsed > 0) return;
-      const dt = Math.min(Math.max(delta, 0.001), 0.2);
+      if ((!live.current || frozen) && elapsed > 0 && !layoutDirty) return;
+      if (layoutDirty) {
+        layoutDirty = false;
+        const width = element.clientWidth;
+        const height = element.clientHeight;
+        if (screen.width !== width || screen.height !== height) engine.resize();
+        screen.width = width;
+        screen.height = height;
+        screen.header = element.querySelector<HTMLElement>(".flight-head")!.offsetHeight;
+        screen.perspective = parseFloat(
+          getComputedStyle(list.current!).perspective,
+        );
+        layouts = scenes.map((scene, i) => measurePanel(scene, landmarks[i].crew));
+        introWidth = intro.current?.offsetWidth ?? 0;
+        introHeight = intro.current?.offsetHeight ?? 0;
+      }
+      const dt = frozen ? 0 : Math.min(Math.max(delta, 0.001), 0.2);
       elapsed += dt;
       if (delta > 0.039) {
         slowTime += dt;
@@ -478,6 +543,40 @@ export default function Flight({
         fastTime = 0;
       }
       const sample = engine.draw(dt, live.current);
+      const composeStart = debug ? performance.now() : 0;
+      const aircraft = sample.aircraftBounds;
+      const worldVisible = element.classList.contains("is-open");
+      let coverBounds;
+      if (intro.current && aircraft) {
+        const { width, height } = screen;
+        const left = width * 0.08;
+        const inset = clamp(
+          left + introWidth + 36 - aircraft.left,
+          0,
+          width * 0.039,
+        );
+        const nextInset = Math.round(inset * 100) / 100;
+        if (nextInset !== introInset) {
+          introInset = nextInset;
+          intro.current.style.setProperty("--cover-inset", `${introInset}px`);
+        }
+        if (debug) {
+          const leftEdge =
+            left - introInset - 9 + (Number(gsap.getProperty(intro.current, "x")) || 0);
+          const top = height / 2 - introHeight * 0.48;
+          const rect = {
+            left: leftEdge,
+            right: leftEdge + introWidth + 12,
+            top,
+            bottom: top + introHeight,
+          };
+          coverBounds = {
+            ...rect,
+            opacity: Number(intro.current.style.opacity || 1),
+            clearance: clearance(rect, aircraft),
+          };
+        }
+      }
       const u = sample.progress;
       const targetSeekOpacity = engine.clock.navigating
         ? 1 - smooth(185, 375, Math.abs(sample.velocity))
@@ -499,6 +598,9 @@ export default function Flight({
               id: string;
               depth: number;
               projected: boolean;
+              opacity: number;
+              clearance: number;
+              bounds: ReturnType<typeof composePanel>["bounds"];
             }
           >
         | undefined = debug ? [] : undefined;
@@ -521,6 +623,7 @@ export default function Flight({
             card.visible = false;
             card.inert = true;
             card.projectionY = 0;
+            card.lift = 0;
           }
           continue;
         }
@@ -531,11 +634,22 @@ export default function Flight({
           ? smooth(3, 25, projection.depth)
           : 0;
         pose.weight *= safeDepth * seekOpacity;
+        const x = (pose.x * screen.width) / 100;
+        const composition = composePanel(
+          layouts[index],
+          screen,
+          aircraft,
+          { ...pose, x, y: (pose.y * screen.height) / 100 },
+          card.lift,
+          dt,
+        );
+        card.lift = composition.lift;
+        pose.weight *= composition.visibility;
         cues[index].paint(pose.cue);
         // All transforms are ready before opacity becomes nonzero, even after a seek.
         scene.style.setProperty(
           "--pose",
-          `translate3d(${((pose.x * width) / 100).toFixed(2)}px,${((pose.y * height) / 100).toFixed(2)}px,0) translate(-50%,-50%) scale(${pose.scale.toFixed(4)}) rotateY(${pose.angle.toFixed(2)}deg)`,
+          `translate3d(${x.toFixed(2)}px,${composition.y.toFixed(2)}px,0) translate(-50%,-50%) scale(${pose.scale.toFixed(4)}) rotateY(${pose.angle.toFixed(2)}deg)`,
         );
         scene.style.setProperty("--weight", pose.weight.toFixed(4));
         const inert = pose.weight < 0.64;
@@ -547,6 +661,10 @@ export default function Flight({
           depth: projection.depth,
           projected: projection.projected,
           ...pose,
+          y: (100 * composition.y) / screen.height,
+          opacity: worldVisible ? pose.weight : 0,
+          clearance: composition.clearance,
+          bounds: composition.bounds,
         });
         if (
           live.current &&
@@ -564,6 +682,7 @@ export default function Flight({
             audio.current?.accent(true);
         }
       }
+      const compositionTime = debug ? performance.now() - composeStart : 0;
       previousU = u;
       if (previousChapter !== landmarks[best].chapter) {
         previousChapter = landmarks[best].chapter;
@@ -593,8 +712,10 @@ export default function Flight({
         canvas.current!.dataset.flight = JSON.stringify({
           ...sample,
           frameTime: delta,
+          compositionTime,
           quality,
           landmarks: diagnostic,
+          coverBounds,
           model: "A350",
           audio: audio.current?.state() ?? null,
         });
@@ -626,6 +747,7 @@ export default function Flight({
     return () => {
       stop = true;
       cancelAnimationFrame(animation);
+      observer.disconnect();
       cues.forEach((cue) => cue.dispose());
       world.current?.dispose();
       world.current = null;
@@ -701,7 +823,7 @@ export default function Flight({
             aria-label={landmark.label}
             data-side={landmark.side}
           >
-            <div className="landmark-index micro">
+            <div className="landmark-index micro" data-compose="chapter label">
               <span>{String(landmark.chapter + 1).padStart(2, "0")}</span>
               <i />
               {chapters[landmark.chapter].name}
@@ -779,13 +901,13 @@ export default function Flight({
             <span />
             <span />
           </div>
-          <div className="intro-inner">
+          <div className="intro-inner" ref={intro}>
             <p className="intro-kicker micro">
               <span className="signal" /> AEROSCOPE / FLIGHT 001
             </p>
             <h1>
-              Beyond
-              <span>
+              <span className="intro-title-first">Beyond</span>
+              <span className="intro-title-second">
                 the Delay<span>.</span>
               </span>
             </h1>

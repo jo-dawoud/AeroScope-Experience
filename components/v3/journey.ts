@@ -1,5 +1,5 @@
 // Waypoints use route fractions so the chapter list, air mass and audio share one map.
-const crewStops = [0.758, 0.786, 0.812, 0.837, 0.862, 0.887, 0.912, 0.937];
+const crewStops = [0.758, 0.794, 0.83, 0.866, 0.902, 0.938];
 export const checkpoints = {
   departure: 0.015,
   "q-a": 0.055,

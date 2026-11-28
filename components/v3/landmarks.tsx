@@ -11,24 +11,34 @@ import {
 
 export const source = "https://github.com/jo-dawoud/Depi_Final_Project";
 export const evidence = data.source_root;
-const phases = team.scenes.flatMap((scene) =>
-  [scene.leader, ...scene.contributors].map((member, i) => ({
-    ...member,
-    ...team.people.find((person) => person.id === member.person)!,
-    stage: scene.label,
-    lead: i === 0,
-  })),
-);
-const crewDescriptions = [
-  "Coordinated the project from requirements to delivery.",
-  "Prepared the data and led exploratory analysis.",
-  "Built the database, queries and KPI definitions.",
-  "Supported SQL implementation.",
-  "Led reporting and dashboard design.",
-  "Developed dashboard visuals.",
-  "Led documentation and the final presentation.",
-  "Supported documentation and presentation.",
-];
+const assignments = new Map<
+  string,
+  { role: string; stage: string; lead: boolean }[]
+>();
+for (const scene of team.scenes) {
+  for (const member of [scene.leader, ...scene.contributors]) {
+    const roles = assignments.get(member.person) ?? [];
+    roles.push({
+      role: member.role,
+      stage: scene.label,
+      lead: member === scene.leader,
+    });
+    assignments.set(member.person, roles);
+  }
+}
+const crew = Array.from(assignments, ([id, roles]) => ({
+  ...team.people.find((person) => person.id === id)!,
+  roles,
+}));
+const crewDescriptions: Record<string, string> = {
+  "youssef-abdelrahman":
+    "Project coordination, SQL implementation support, documentation and final delivery.",
+  "ahmed-farag": "Data preparation, cleaning and exploratory analysis.",
+  "abdelaziz-keshk": "Database, analytical queries and KPI development.",
+  "youssef-ghoniem": "Reporting and dashboard design.",
+  "khaled-kenawy": "Dashboard and visualization development support.",
+  "ahmed-hany": "Documentation and presentation support.",
+};
 const story = [
   ["departure", -1, 0, "Departure"],
   ["q-a", 1, 1, "Carriers & airports"],
@@ -57,7 +67,7 @@ export const landmarks = [
     chapter,
     label,
   })),
-  ...phases.map((person, index) => ({
+  ...crew.map((person, index) => ({
     id: `crew-${index}`,
     u: crewPositions[index],
     side: index % 2 ? 1 : -1,
@@ -500,11 +510,11 @@ export function LandmarkContent({
       </>
     );
   const crewIndex = Number(id.slice("crew-".length));
-  const crew = phases[crewIndex];
-  const url = portraits[crew.person] ?? team.placeholder;
+  const member = crew[crewIndex];
+  const url = portraits[member.id] ?? team.placeholder;
   return (
-    <div className={`portrait-stage ${crew.lead ? "is-lead" : ""}`}>
-      <div className="portrait-frame" data-portrait>
+    <div className={`portrait-stage ${member.roles[0].lead ? "is-lead" : ""}`}>
+      <div className="portrait-frame" data-portrait data-compose="portrait">
         <img
           src={url}
           width={900}
@@ -514,7 +524,7 @@ export function LandmarkContent({
           alt={
             url === team.placeholder
               ? "Portrait unavailable"
-              : crew.display_name
+              : member.display_name
           }
           onError={(e) => {
             if (!e.currentTarget.src.endsWith(team.placeholder))
@@ -522,28 +532,32 @@ export function LandmarkContent({
           }}
         />
         <span className="micro">
-          {crew.display_name
+          {member.display_name
             .split(" ")
             .map((s) => s[0])
             .join("")}
         </span>
       </div>
-      <div className="portrait-type">
-        <p className="micro" data-role>
-          {crew.stage}
+      <div className="portrait-type" data-person={member.id} data-compose="crew text">
+        <p className="micro" data-detail>
+          {member.roles[0].stage}
         </p>
         <h2 data-word>
-          {crew.display_name.split(" ").map((s, i) => (
+          {member.display_name.split(" ").map((s, i) => (
             <span key={s} className={i === 1 ? "family" : ""}>
               {s}
             </span>
           ))}
         </h2>
-        <p className="crew-role" data-role>
-          {crew.role}
-        </p>
+        <ul className="crew-roles">
+          {member.roles.map(({ role }) => (
+            <li key={role} className="crew-role" data-role>
+              {role}
+            </li>
+          ))}
+        </ul>
         <p className="crew-detail" data-detail>
-          {crewDescriptions[crewIndex]}
+          {crewDescriptions[member.id]}
         </p>
       </div>
     </div>

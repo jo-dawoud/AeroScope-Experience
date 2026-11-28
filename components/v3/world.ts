@@ -1,7 +1,9 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { ConvexHull } from "three/addons/math/ConvexHull.js";
 import { FlightClock, clamp, damp, smooth } from "./motion";
+import type { ScreenRect } from "./composition";
 import {
   checkpoints as stops,
   crewPositions,
@@ -65,6 +67,7 @@ export type FlightSample = {
   dt: number;
   visibleClouds: number;
   coverOcclusion: number;
+  aircraftBounds: ScreenRect | null;
 };
 
 export async function createWorld(
@@ -155,6 +158,16 @@ export async function createWorld(
   const jet = new T.Group();
   jet.add(bankFrame);
   scene.add(jet);
+  // Cache only the hull vertices of the normalized model. For a model fully in
+  // front of the camera they enclose every projected triangle, including banks.
+  const hull = new Set<T.Vector3>();
+  for (const face of new ConvexHull().setFromObject(bankFrame).faces) {
+    let edge = face.edge;
+    do {
+      hull.add(edge.head().point);
+      edge = edge.next;
+    } while (edge !== face.edge);
+  }
 
   const route = new T.CatmullRomCurve3(
     Array.from(
@@ -185,6 +198,9 @@ export async function createWorld(
     craftWorld = new T.Quaternion(),
     look = new T.Matrix4();
   const projection = new T.Vector3();
+  const modelView = new T.Matrix4();
+  let viewportWidth = 1,
+    viewportHeight = 1;
   const scratch = new T.Vector3(),
     streakPoint = new T.Vector3(),
     streakEnd = new T.Vector3();
@@ -327,7 +343,7 @@ export async function createWorld(
   function setAnchors(sections: { u: number; side: number }[]) {
     anchors.length = 0;
     for (const section of sections) {
-      const u = clamp(section.u + 0.012, 0, 1);
+      const u = clamp(section.u + 0.02, 0, 1);
       route.getPointAt(u, anchorPoint);
       anchorRight.crossVectors(route.getTangentAt(u), up).normalize();
       anchors.push({
@@ -374,6 +390,28 @@ export async function createWorld(
     };
   }
 
+  function projectAircraft(): ScreenRect | null {
+    modelView.multiplyMatrices(camera.matrixWorldInverse, bankFrame.matrixWorld);
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity;
+    for (const point of hull) {
+      projection.copy(point).applyMatrix4(modelView);
+      if (!(projection.z < -camera.near && projection.z > -camera.far))
+        return null;
+      projection.applyMatrix4(camera.projectionMatrix);
+      const x = ((1 + projection.x) * viewportWidth) / 2;
+      const y = ((1 - projection.y) * viewportHeight) / 2;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+    return { left, top, right, bottom };
+  }
+
   let lastRoll = 0,
     currentRail = 0,
     elapsed = 0,
@@ -392,7 +430,8 @@ export async function createWorld(
       for (let i = 0; i < steps; i++) clock.advance(dt / steps);
     }
     if (live && running) elapsed += dt;
-    entrance = damp(entrance, live ? 1 : 0, 1.7, dt);
+    // Keep the cover's three-quarter framing while its copy is fading out.
+    entrance = damp(entrance, live && elapsed > 0.42 ? 1 : 0, 1.7, dt);
     const u = clock.distance / clock.length;
     route.getPointAt(u, p);
     route.getTangentAt(clamp(u, 0.0001, 0.9999), tangent);
@@ -441,8 +480,8 @@ export async function createWorld(
     target
       .copy(p)
       .addScaledVector(tangent, 24)
-      .addScaledVector(right, 5.7 * currentRail * (1 - 0.86 * crew));
-    target.y += 2.2 + crew * 6.1;
+      .addScaledVector(right, 5.7 * currentRail * (1 - 0.86 * crew) - finish * 5.5);
+    target.y += 7.2 + crew * 7;
     if (entrance < 0.995) {
       // Connect the cover's three-quarter view to the chase rail in one camera move.
       const coverOffset = new T.Vector3()
@@ -454,7 +493,7 @@ export async function createWorld(
       const screenRight = p.clone().sub(coverOffset).cross(up).normalize();
       const coverFocus = p
         .clone()
-        .addScaledVector(screenRight, -14.5)
+        .addScaledVector(screenRight, -14.5 * Math.min(1, camera.aspect / 1.65))
         .addScaledVector(up, 2);
       target.lerp(coverFocus, (1 - entrance) * close);
     }
@@ -557,15 +596,16 @@ export async function createWorld(
       dt: frameDt,
       visibleClouds,
       coverOcclusion,
+      aircraftBounds: projectAircraft(),
     };
   }
 
   function resize() {
-    const w = canvas.clientWidth || innerWidth,
-      h = canvas.clientHeight || innerHeight;
-    camera.aspect = w / h;
+    viewportWidth = canvas.clientWidth || innerWidth;
+    viewportHeight = canvas.clientHeight || innerHeight;
+    camera.aspect = viewportWidth / viewportHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h, false);
+    renderer.setSize(viewportWidth, viewportHeight, false);
   }
   function quality(ratio: number) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, ratio));

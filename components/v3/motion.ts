@@ -113,7 +113,7 @@ export function cuePose(
     ? 50 + side * (1 - approach + departure) * 1.7
     : 50 + side * (24 + (1 - approach) * 2 + departure * 8);
   const y = stop.crew
-    ? 49 - departure * 1.2
+    ? 47 - departure * 1.2
     : stop.arrival
       ? 47
       : 41.5 +

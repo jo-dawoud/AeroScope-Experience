@@ -19,7 +19,7 @@ const reference = JSON.parse(
 );
 
 const base = process.env.TEST_URL || "http://127.0.0.1:3000";
-const out = "qa/v4";
+const out = "qa/v5";
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
@@ -33,6 +33,15 @@ const selectors = {
 };
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let passed = 0;
+const crewOrder = [
+  "youssef-abdelrahman",
+  "ahmed-farag",
+  "abdelaziz-keshk",
+  "youssef-ghoniem",
+  "khaled-kenawy",
+  "ahmed-hany",
+];
+const assignments = team.scenes.flatMap(({ leader, contributors }) => [leader, ...contributors]);
 function check(value, message) {
   assert.ok(value, message);
   passed++;
@@ -124,6 +133,7 @@ try {
     await page.goto(base);
     await page.getByRole("button", { name: "Explore", exact: true }).waitFor();
     await page.locator(selectors.flight).waitFor();
+    await page.evaluate(() => document.fonts.ready);
     check((await read(page)).model === "A350", "Licensed aircraft loaded");
     check((await read(page)).audio === null, "No unprompted soundtrack");
     await capture(page, width + "-cover");
@@ -257,6 +267,11 @@ try {
       [0.999, "arrival", "landing"],
     ];
     const headings = [];
+    check(
+      JSON.stringify(await page.locator(".crew-v3 [data-person]").evaluateAll((elements) => elements.map((el) => el.dataset.person))) === JSON.stringify(crewOrder),
+      "Six unique crew scenes in presentation order",
+    );
+    check(await page.locator(".crew-role").count() === 8, "All eight roles rendered");
     // Exercise the real slider with keyboard as well as deterministic value events below.
     await page.locator(selectors.rail).focus();
     await page.keyboard.press("ArrowRight");
@@ -291,12 +306,9 @@ try {
       }
       if (name === "storm" || name === "clear") report.motion[name] = state;
       if (id.startsWith("crew")) {
-        const person = team.scenes.flatMap((scene) => [
-          scene.leader,
-          ...scene.contributors,
-        ])[Number(id.slice(5))];
+        const person = crewOrder[Number(id.slice(5))];
         const expected = team.people.find(
-          (entry) => entry.id === person.person,
+          (entry) => entry.id === person,
         );
         const portrait = await page
           .locator("#" + id + " img")
@@ -315,9 +327,9 @@ try {
           id + " owner portrait loaded",
         );
         check(
-          (await page.locator("#" + id + " .crew-role").textContent()) ===
-            person.role,
-          id + " assignment retained",
+          JSON.stringify(await page.locator("#" + id + " .crew-role").allTextContents()) ===
+            JSON.stringify(assignments.filter((role) => role.person === person).map(({ role }) => role)),
+          id + " assignments retained",
         );
       }
       check(

@@ -8,4 +8,4 @@
 
 **References.** ATMOS by Leeroy and Wawatmos by Wawa Sensei informed the study of camera framing and spatial pacing. This implementation uses its own artwork, flight engine and source code.
 
-**V4 crew portraits.** The six WebP originals were supplied and approved for this presentation by the project owner. They are included byte for byte with the owner-provided filename mapping.
+**V5 crew portraits.** The six WebPs from `AeroScope_Final_Team.zip` were supplied and approved by the project owner. They are included byte for byte with the owner-provided filename mapping.
