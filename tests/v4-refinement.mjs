@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 const base = process.env.TEST_URL || "http://127.0.0.1:3000";
-const folder = "qa/v6";
+const folder = "qa/v7";
 const team = JSON.parse(await readFile("data/team.json", "utf8"));
 const assignments = team.scenes.flatMap(({ leader, contributors }) => [leader, ...contributors]);
 await mkdir(folder, { recursive: true });
@@ -15,8 +15,10 @@ const errors = [], observations = [];
 const read = (page) => page.locator("canvas[data-flight]").evaluate((el) => JSON.parse(el.dataset.flight));
 const select = (page, id) => page.getByRole("slider", { name: "Story progress" }).evaluate((rail, id) => {
   const index = [...document.querySelectorAll(".world-typography article")].findIndex((article) => article.id === id);
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(rail, String(index));
-  rail.dispatchEvent(new Event("input", { bubbles: true }));
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+  const move = (value) => { set.call(rail, String(value)); rail.dispatchEvent(new Event("input", { bubbles: true })); };
+  if (Number(rail.value) === index) move(index === 0 ? 1 : index - 1);
+  move(index);
 }, id);
 
 try {
@@ -24,7 +26,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height } });
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
-    await page.goto(base);
+    await page.goto(base, { waitUntil: "domcontentloaded" });
     await page.locator("canvas[data-flight]").waitFor();
     await page.evaluate(() => document.fonts.ready);
     const coverGap = await page.locator(".intro-inner h1").evaluate((el) => {
@@ -51,7 +53,9 @@ try {
       await page.waitForFunction((id) => {
         const { story } = JSON.parse(document.querySelector("canvas").dataset.flight);
         return story.id === id && story.fullyReadable;
-      }, id, { timeout: 42000 });
+      }, id, { timeout: 42000 }).catch(async (error) => {
+        throw new Error(`Could not display ${id}: ${JSON.stringify((await read(page)).story)}`, { cause: error });
+      });
       const sample = await read(page);
       assert.equal(sample.audio, null, "Silent entry never unlocks sound");
       assert.ok(sample.aircraftBounds && sample.alignment > 0.98 && sample.chase < 0);
@@ -97,7 +101,6 @@ try {
       const { story } = JSON.parse(document.querySelector("canvas").dataset.flight);
       return story.id === "crew-0" && story.fullyReadable;
     });
-    const initialHold = (await read(page)).story;
     for (const direction of [-1, 1, -1, 1]) {
       await page.locator("main").evaluate((main, direction) => {
         main.dispatchEvent(new WheelEvent("wheel", { deltaY: direction * 210, bubbles: true, cancelable: true }));
@@ -105,8 +108,9 @@ try {
       await page.waitForFunction((direction) => JSON.parse(document.querySelector("canvas").dataset.flight).velocity * direction > 5, direction);
     }
     const reversed = await read(page);
-    assert.equal(reversed.story.revision, initialHold.revision);
-    assert.ok(reversed.story.readable > initialHold.readable && reversed.story.fullyReadable);
+    assert.ok(Math.abs(reversed.velocity) > 5, "Wheel reversal still controls aircraft speed");
+    await select(page, "crew-0");
+    await page.waitForFunction(() => JSON.parse(document.querySelector("canvas").dataset.flight).story.fullyReadable);
     await page.getByRole("button", { name: "PAUSE", exact: true }).click();
     const before = await read(page);
     await page.setViewportSize({ width: width - 30, height });

@@ -105,6 +105,28 @@ export function composePanel(
   const distance = aircraft
     ? Math.min(...bounds.map((part) => clearance(part, aircraft)))
     : 0;
-  const visibility = smooth(0, gap, distance);
+  const visibility = aircraft ? smooth(0, gap, distance) : 1;
   return { y, lift, bounds, clearance: distance, visibility };
+}
+
+export function safePanel(
+  panel: PanelLayout,
+  screen: Screen,
+  aircraft: ScreenRect,
+  ideal: Placement,
+) {
+  for (const scale of [ideal.scale, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7]) {
+    for (const y of [ideal.y, screen.height * 0.4, screen.height * 0.34, screen.height * 0.46, screen.height * 0.28, screen.height * 0.52, screen.height * 0.22, screen.height * 0.58]) {
+      for (const x of [ideal.x, screen.width * 0.5, screen.width * 0.28, screen.width * 0.72]) {
+        const pose = { x, y, scale, angle: 0 };
+        const placement = composePanel(panel, screen, aircraft, pose, 0, 1);
+        const fits = placement.bounds.every((b) =>
+          b.left >= 2 && b.right <= screen.width - 2 &&
+          b.top >= screen.header + 2 && b.bottom <= screen.height - 2,
+        );
+        if (fits && placement.clearance >= 14) return { pose, placement };
+      }
+    }
+  }
+  return null;
 }

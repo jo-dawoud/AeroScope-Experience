@@ -1,5 +1,5 @@
-export const ENTER_SECONDS = 1.05;
-export const EXIT_SECONDS = 0.82;
+export const ENTER_SECONDS = 0.43;
+export const EXIT_SECONDS = 0.38;
 
 type Phase = "enter" | "hold" | "exit";
 
@@ -8,6 +8,7 @@ export class ReadingClock {
   phase: Phase = "enter";
   private elapsed = 0;
   private readable = 0;
+  private unreadable = 0;
   private previousReadable = false;
   private revision = 0;
   private explicitlySelected = false;
@@ -26,6 +27,7 @@ export class ReadingClock {
       entrance: this.phase === "enter" ? this.elapsed / ENTER_SECONDS : 1,
       exit: this.phase === "exit" ? this.elapsed / EXIT_SECONDS : 0,
       readable: this.readable,
+      unreadable: this.unreadable,
       required: this.minimums[this.index],
     };
   }
@@ -35,6 +37,7 @@ export class ReadingClock {
     this.phase = "enter";
     this.elapsed = 0;
     this.readable = 0;
+    this.unreadable = 0;
     this.previousReadable = false;
     this.explicitlySelected = explicitlySelected;
     this.revision++;
@@ -48,6 +51,7 @@ export class ReadingClock {
     // After a stall, credit a conservative interval confirmed by two renders.
     const dt = Math.min(0.3, Math.max(0, seconds));
     if (this.phase === "hold") {
+      this.unreadable = fullyReadable ? 0 : this.unreadable + dt;
       if (fullyReadable && this.previousReadable) this.readable += dt;
       this.previousReadable = fullyReadable;
       const total = this.readable;

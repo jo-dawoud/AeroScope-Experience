@@ -5,7 +5,7 @@ import { createWorld } from "./world";
 import { createAmbience } from "./audio";
 import { clamp, cuePose, damp, smooth } from "./motion";
 import { ReadingClock } from "./reading-clock";
-import { clearance, composePanel, type PanelLayout } from "./composition";
+import { clearance, composePanel, safePanel, type PanelLayout } from "./composition";
 import {
   chapters,
   evidence,
@@ -96,8 +96,8 @@ function buildCue(element: HTMLElement, index: number) {
       {
         clipPath: "inset(-0.2em -0.12em -0.25em -0.08em)",
         x: 0,
-        duration: 0.33,
-        stagger: 0.09,
+        duration: 0.23,
+        stagger: 0.04,
       },
       0,
     );
@@ -105,8 +105,8 @@ function buildCue(element: HTMLElement, index: number) {
     timeline.fromTo(
       facts,
       { opacity: 0, y: 13 },
-      { opacity: 1, y: 0, stagger: 0.08, duration: 0.26 },
-      0.12,
+      { opacity: 1, y: 0, stagger: 0.04, duration: 0.18 },
+      0.07,
     );
   if (roles.length)
     timeline.fromTo(
@@ -115,22 +115,22 @@ function buildCue(element: HTMLElement, index: number) {
       {
         opacity: 1,
         clipPath: "inset(0 0% 0 0)",
-        stagger: 0.12,
-        duration: 0.27,
+        stagger: 0.05,
+        duration: 0.18,
       },
-      0.24,
+      0.1,
     );
   if (portrait) {
     timeline.fromTo(
       portrait,
       { clipPath: index % 2 ? "inset(0 0 0 100%)" : "inset(0 100% 0 0)" },
-      { clipPath: "inset(0 0 0 0)", duration: 0.57 },
+      { clipPath: "inset(0 0 0 0)", duration: 0.32 },
       0,
     );
     timeline.fromTo(
       portrait.querySelector("img"),
       { scale: 0.96, xPercent: index % 2 ? 2 : -2 },
-      { scale: 1, xPercent: 0, duration: 0.8 },
+      { scale: 1, xPercent: 0, duration: 0.37 },
       0,
     );
   }
@@ -143,8 +143,8 @@ function buildCue(element: HTMLElement, index: number) {
         rotate: (i - 1) * 14,
         opacity: 0.24,
       },
-      { x: 0, y: 0, rotate: 0, opacity: 1, duration: 0.61 },
-      0.14 + i * 0.065,
+      { x: 0, y: 0, rotate: 0, opacity: 1, duration: 0.3 },
+      0.07 + i * 0.035,
     ),
   );
   const codeLines = element.querySelectorAll("[data-code-line]");
@@ -156,24 +156,24 @@ function buildCue(element: HTMLElement, index: number) {
       {
         clipPath: "inset(0 0% 0 0)",
         opacity: 1,
-        stagger: 0.12,
-        duration: 0.32,
+        stagger: 0.035,
+        duration: 0.18,
       },
-      0.2,
+      0.08,
     );
   if (chartLabels.length)
     timeline.fromTo(
       chartLabels,
       { opacity: 0, y: 7 },
-      { opacity: 1, y: 0, duration: 0.26, stagger: 0.08 },
-      0.35,
+      { opacity: 1, y: 0, duration: 0.16, stagger: 0.035 },
+      0.12,
     );
   bars.forEach((bar, i) =>
     timeline.fromTo(
       bar,
       { scaleX: 0 },
-      { scaleX: 1, duration: 0.43 },
-      0.16 + i * 0.09,
+      { scaleX: 1, duration: 0.25 },
+      0.08 + i * 0.04,
     ),
   );
   const numbers = Array.from(
@@ -398,15 +398,8 @@ export default function Flight({
     }
     const cues = scenes.map(buildCue);
     const images = scenes.map((scene) => Array.from(scene.querySelectorAll("img")));
-    const decoded = new WeakMap<HTMLImageElement, { url: string; ready: boolean }>();
     function imageReady(image: HTMLImageElement) {
-      if (!image.complete || !image.naturalWidth) return false;
-      const previous = decoded.get(image);
-      if (previous?.url === image.currentSrc) return previous.ready;
-      const state = { url: image.currentSrc, ready: false };
-      decoded.set(image, state);
-      void image.decode().then(() => { state.ready = true; }, () => { decoded.delete(image); });
-      return false;
+      return image.complete && image.naturalWidth > 0;
     }
     images.flat().forEach(imageReady);
     function accessibleFallback() {
@@ -520,6 +513,7 @@ export default function Flight({
       lift = 0,
       drift = 0,
       accentPhase = "";
+    let recovered = false;
     const screen = { width: 1, height: 1, header: 77, perspective: 1000 };
     let introWidth = 0,
       introHeight = 0,
@@ -630,22 +624,41 @@ export default function Flight({
         accentPhase = "";
         lift = 0;
         drift = 0;
+        recovered = false;
       }
       const scene = scenes[index];
       const hullDrift = aircraft ? (aircraft.top / screen.height - 0.68) * 2.5 : 0;
       drift = damp(drift, hullDrift + sample.bank * 0.35, 4, dt);
       const pose = cuePose(landmark, frame, drift);
-      const x = (pose.x * screen.width) / 100;
-      const composition = composePanel(
-        layouts[index], screen, aircraft,
+      let x = (pose.x * screen.width) / 100;
+      let scale = pose.scale;
+      let angle = pose.angle;
+      const projectedHull = aircraft ?? {
+        left: screen.width * 0.37, right: screen.width * 0.65,
+        top: screen.height * 0.74, bottom: screen.height * 0.91,
+      };
+      let composition = composePanel(
+        layouts[index], screen, projectedHull,
         { ...pose, x, y: (pose.y * screen.height) / 100 }, lift, dt,
       );
+      if (frame.phase === "hold" && frame.unreadable >= 0.5) recovered = true;
+      if (recovered) {
+        const safe = safePanel(layouts[index], screen, projectedHull, {
+          x, y: (pose.y * screen.height) / 100, scale, angle,
+        });
+        if (safe) {
+          x = safe.pose.x;
+          scale = safe.pose.scale;
+          angle = safe.pose.angle;
+          composition = safe.placement;
+        }
+      }
       lift = composition.lift;
       const opacity = pose.weight * composition.visibility;
       cues[index].paint(pose.cue);
       scene.style.setProperty(
         "--pose",
-        `translate3d(${x.toFixed(2)}px,${composition.y.toFixed(2)}px,0) translate(-50%,-50%) scale(${pose.scale.toFixed(4)}) rotateY(${pose.angle.toFixed(2)}deg)`,
+        `translate3d(${x.toFixed(2)}px,${composition.y.toFixed(2)}px,0) translate(-50%,-50%) scale(${scale.toFixed(4)}) rotateY(${angle.toFixed(2)}deg)`,
       );
       scene.style.setProperty("--weight", opacity.toFixed(4));
       const inert = !worldVisible || opacity < 0.64;
@@ -656,7 +669,7 @@ export default function Flight({
         bounds.left >= 0 && bounds.right <= screen.width &&
         bounds.top >= 0 && bounds.bottom <= screen.height,
       );
-      const mediaReady = document.fonts.status === "loaded" && images[index].every(imageReady);
+      const mediaReady = (document.fonts.status === "loaded" || recovered) && images[index].every(imageReady);
       const fullyReadable = worldVisible && frame.phase === "hold" &&
         complete && opacity >= 0.9 && fits && mediaReady && composition.clearance > 0;
       const readable = worldVisible && !frozen
@@ -711,6 +724,7 @@ export default function Flight({
             complete,
             fits,
             mediaReady,
+            recovered,
             fullyReadable,
             opacity: worldVisible ? opacity : 0,
           },

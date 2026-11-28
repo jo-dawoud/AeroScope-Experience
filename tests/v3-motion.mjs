@@ -108,7 +108,7 @@ for (const [side, crew] of [[-1, false], [1, false], [-1, true], [1, true]]) {
   assert.equal(previous.weight, 0);
 }
 
-const readers = [new ReadingClock([5, 12, null]), new ReadingClock([5, 12, null])];
+const readers = [new ReadingClock([2, 2, null]), new ReadingClock([2, 2, null])];
 const planes = [new FlightClock(50, true), new FlightClock(50, true)];
 for (let i = 0; i < 1600; i++) {
   if (i % 10 === 0) planes[1].wheel(i < 900 ? 210 : -210);
@@ -118,7 +118,7 @@ for (let i = 0; i < 1600; i++) {
 }
 assert.notEqual(planes[0].distance, planes[1].distance);
 assert.ok(planes[0].distance > planes[0].length && readers.every((reader) => reader.index === 2 && reader.phase === "hold"));
-const reader = new ReadingClock([5, null]);
+const reader = new ReadingClock([2, null]);
 for (let i = 0; i < 64; i++) reader.advance(1 / 60, false);
 assert.equal(reader.phase, "hold");
 assert.equal(reader.frame.readable, 0);
@@ -136,7 +136,7 @@ reader.select(1);
 assert.equal(reader.frame.readable, 0);
 assert.equal(reader.phase, "enter");
 assert.equal(reader.frame.required, null);
-assert.ok(ENTER_SECONDS >= 0.8 && EXIT_SECONDS >= 0.7);
+assert.ok(ENTER_SECONDS >= 0.3 && ENTER_SECONDS <= 0.5 && EXIT_SECONDS >= 0.3 && EXIT_SECONDS <= 0.5);
 
 const spline = new CatmullRomCurve3([new Vector3(), new Vector3(18, 12, -280), new Vector3(-20, 35, -520)]);
 const extended = extendRoute(spline);

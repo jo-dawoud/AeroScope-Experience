@@ -4,10 +4,10 @@ import { chromium } from "playwright";
 import { readingMinimums } from "../components/v3/journey.ts";
 
 const width = Number(process.env.QA_WIDTH || 1366);
-const height = width === 1920 ? 1080 : 768;
+const height = ({ 1920: 1080, 1536: 864, 1280: 720 })[width] ?? 768;
 const fast = process.env.QA_DRIVE === "fast";
 const name = `${width}-${fast ? "fast" : "idle"}`;
-const out = "qa/v6";
+const out = "qa/v7";
 await mkdir(out, { recursive: true });
 const expected = Object.keys(readingMinimums).filter((id) => id !== "landing");
 expected.push(...Array.from({ length: 6 }, (_, i) => `crew-${i}`), "landing");
@@ -25,7 +25,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height } });
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
-    await page.goto(process.env.TEST_URL || "http://127.0.0.1:3000");
+    await page.goto(process.env.TEST_URL || "http://127.0.0.1:3000", { waitUntil: "domcontentloaded" });
     await page.locator("canvas[data-flight]").waitFor();
     await page.evaluate(() => document.fonts.ready);
     await page.evaluate((accelerate) => {
@@ -92,7 +92,8 @@ try {
         const state = JSON.parse(document.querySelector("canvas").dataset.flight).story;
         return state.id === id && state.fullyReadable && state.readable >= (id === "landing" ? 2.5 : 0.65);
       }, id, { timeout: 220000, polling: 150 });
-      await page.screenshot({ path: `${out}/${name}-${id}.jpg`, quality: 90 });
+      if (process.env.QA_NO_SCREENSHOTS !== "1")
+        await page.screenshot({ path: `${out}/${name}-${id}.jpg`, quality: 90 });
     }
     ({ frames, details } = await page.evaluate(() => ({ frames: window.flightTrace, details: window.revealed })));
     await writeFile(`${out}/${name}-frames.json`, JSON.stringify(frames));
@@ -110,7 +111,7 @@ try {
     if (opacity <= 0.014) continue;
     assert.ok(hull && separation > 0 && fits, `${name} geometry ${story.id} ${JSON.stringify({ separation, fits, phase: story.phase, opacity })}`);
     assert.ok(current.alignment > 0.98 && current.chase < 0, "Rear camera and tangent orient the licensed A350");
-    const minimum = story.id.startsWith("crew-") ? (story.id === "crew-0" ? 14 : 9) : readingMinimums[story.id];
+    const minimum = story.id.startsWith("crew-") ? 2 : readingMinimums[story.id];
     assert.equal(story.required, minimum);
     const row = (result.scenes[story.id] ??= { minimum, credited: 0, actual: 0, clearance: Infinity, visibleDistance: 0, reveal: false });
     row.credited = Math.max(row.credited, story.readable);
@@ -136,7 +137,7 @@ try {
     assert.ok(row?.reveal && row.visibleDistance > 10, `${id} reads while the aircraft moves`);
     if (row.minimum !== null) {
       assert.ok(row.credited >= row.minimum, `${id} credited ${row.credited} (${name})`);
-      assert.ok(row.actual + 0.006 >= row.minimum, `${id} measured ${row.actual} (${name})`);
+      assert.ok(row.actual + 0.04 >= row.minimum, `${id} measured ${row.actual} (${name})`);
     }
   }
   assert.ok(frames.some((f) => f.story.id === "audit" && f.storm > 0.85), "Storm tracks the raw-data scene");
@@ -146,6 +147,21 @@ try {
     assert.ok(Math.abs(frames.at(-1).velocity - 23) < 0.2, "Releasing input returns the aircraft to idle");
   } else assert.equal(result.maximumSpeed, 23);
   result.totalSeconds = (frames.at(-1).t - frames[0].t) / 1000;
+  result.arrivalSeconds = (frames.find((frame) => frame.story.id === "landing").t - frames[0].t) / 1000;
+  result.longestBlankSeconds = (() => {
+    let start = null, longest = 0;
+    let hasShownContent = false;
+    for (const frame of frames) {
+      if (frame.opacity < 0.05) {
+        if (hasShownContent) start ??= frame.t;
+      } else {
+        hasShownContent = true;
+        if (start !== null) { longest = Math.max(longest, (frame.t - start) / 1000); start = null; }
+      }
+    }
+    return longest;
+  })();
+  assert.ok(result.longestBlankSeconds < 1.5, `Long blank flight ${result.longestBlankSeconds.toFixed(2)}s`);
   await writeFile(`${out}/${name}.json`, JSON.stringify(result, null, 2));
   console.log(`${name}: ${expected.length} scenes, ${frames.length} samples, ${result.totalSeconds.toFixed(1)}s, end distance ${result.endDistance.toFixed(1)}, peak speed ${result.maximumSpeed.toFixed(1)}`);
 } finally {

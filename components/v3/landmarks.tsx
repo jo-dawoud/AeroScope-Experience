@@ -75,7 +75,7 @@ export const landmarks = [
     chapter: 9,
     label: person.display_name,
     crew: true,
-    minimum: person.roles.length > 1 ? 14 : 9,
+    minimum: 2,
   })),
   {
     id: "landing",
@@ -523,7 +523,7 @@ export function LandmarkContent({
           width={900}
           height={1200}
           decoding="async"
-          fetchPriority="low"
+          loading="eager"
           alt={
             url === team.placeholder
               ? "Portrait unavailable"

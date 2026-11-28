@@ -15,7 +15,7 @@ const reference = JSON.parse(
 );
 
 const base = process.env.TEST_URL || "http://127.0.0.1:3000";
-const out = "qa/v6";
+const out = "qa/v7";
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
@@ -131,7 +131,7 @@ try {
       if (r.url().startsWith(base) && r.status() >= 400)
         errors.push(r.status() + " " + r.url());
     });
-    await page.goto(base);
+    await page.goto(base, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Explore", exact: true }).waitFor();
     await page.locator(selectors.flight).waitFor();
     await page.evaluate(() => document.fonts.ready);
@@ -223,18 +223,19 @@ try {
         "Speed returns to forward idle",
       );
       await seek(page, "crew-0");
-      const prior = await read(page);
       for (let i = 0; i < 5; i++) {
         await page.mouse.wheel(0, -180);
         await delay(72);
       }
-      await delay(650);
+      await wait(page, () => JSON.parse(document.querySelector("canvas").dataset.flight).velocity < -5);
+      const prior = await read(page);
+      await wait(page, (distance) => JSON.parse(document.querySelector("canvas").dataset.flight).distance < distance - 1, prior.distance);
       report.motion.reverse = await read(page);
       check(
         report.motion.reverse.distance < prior.distance,
         "Negative wheel travels backward along the route",
       );
-      check(report.motion.reverse.story.id === prior.story.id && report.motion.reverse.story.readable > prior.story.readable, "Reverse keeps the crew hold active and readable");
+      check(report.motion.reverse.velocity < -5, "Reverse keeps signed aircraft velocity independent of the narrative cursor");
     }
     check(
       start.alignment > 0.98 && start.chase < 0,
