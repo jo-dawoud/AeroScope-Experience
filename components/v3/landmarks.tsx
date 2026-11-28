@@ -1,5 +1,13 @@
 import data from "@/data/reference-results.json";
 import team from "@/data/team.json";
+import { checkpoints as stops, crewPositions } from "./journey";
+import {
+  pythonNormalize,
+  pythonValidate,
+  pythonEda,
+  sqlCounts,
+  sqlRate,
+} from "./excerpts";
 
 export const source = "https://github.com/jo-dawoud/Depi_Final_Project";
 export const evidence = data.source_root;
@@ -21,47 +29,68 @@ const crewDescriptions = [
   "Led documentation and the final presentation.",
   "Supported documentation and presentation.",
 ];
-const crewPositions = [0.742, 0.774, 0.806, 0.831, 0.858, 0.884, 0.911, 0.938];
-
+const story = [
+  ["departure", -1, 0, "Departure"],
+  ["q-a", 1, 1, "Carriers & airports"],
+  ["q-b", -1, 1, "Calendar & clock"],
+  ["q-c", 1, 1, "Routes & cancellations"],
+  ["q-d", -1, 1, "Reasons & minutes"],
+  ["scale", 1, 2, "The dataset"],
+  ["audit", -1, 3, "The data anomaly"],
+  ["normalize", 1, 4, "Normalize airport IDs"],
+  ["validate", -1, 4, "Validate records"],
+  ["processed", 1, 5, "Processed data"],
+  ["sql", -1, 6, "Eligible flights"],
+  ["sql-rate", 1, 6, "Arrival delay rate"],
+  ["punctuality", -1, 7, "Punctuality"],
+  ["months", 1, 7, "Seasonality"],
+  ["carriers", -1, 7, "Carrier differences"],
+  ["cancellations", 1, 7, "Cancellation reasons"],
+  ["disruptions", -1, 7, "Reported delay minutes"],
+  ["clarity", 1, 8, "The findings"],
+] as const;
 export const landmarks = [
-  { id: "departure", u: 0.015, side: -1, chapter: 0, label: "Departure" },
-  { id: "q-a", u: 0.065, side: 1, chapter: 1, label: "Carriers & airports" },
-  { id: "q-b", u: 0.114, side: -1, chapter: 1, label: "Calendar & clock" },
-  { id: "q-c", u: 0.164, side: 1, chapter: 1, label: "Routes & cancellations" },
-  { id: "q-d", u: 0.217, side: -1, chapter: 1, label: "Reasons & minutes" },
-  { id: "scale", u: 0.271, side: 1, chapter: 2, label: "The dataset" },
-  { id: "audit", u: 0.346, side: -1, chapter: 3, label: "The data anomaly" },
-  { id: "pipeline", u: 0.408, side: 1, chapter: 3, label: "The pipeline" },
-  { id: "punctuality", u: 0.475, side: -1, chapter: 4, label: "Punctuality" },
-  { id: "months", u: 0.527, side: 1, chapter: 4, label: "Seasonality" },
-  {
-    id: "carriers",
-    u: 0.582,
-    side: -1,
-    chapter: 4,
-    label: "Carrier differences",
-  },
-  { id: "disruptions", u: 0.635, side: 1, chapter: 4, label: "Disruptions" },
-  { id: "clarity", u: 0.69, side: -1, chapter: 5, label: "The findings" },
-  ...phases.map((p, i) => ({
-    id: `crew-${i}`,
-    u: crewPositions[i],
-    side: i % 2 ? 1 : -1,
-    chapter: 6,
-    label: p.display_name,
+  ...story.map(([id, side, chapter, label]) => ({
+    id,
+    u: stops[id],
+    side,
+    chapter,
+    label,
   })),
-  { id: "landing", u: 1, side: -1, chapter: 7, label: "Arrival" },
-];
+  ...phases.map((person, index) => ({
+    id: `crew-${index}`,
+    u: crewPositions[index],
+    side: index % 2 ? 1 : -1,
+    chapter: 9,
+    label: person.display_name,
+    crew: true,
+  })),
+  {
+    id: "landing",
+    u: stops.landing,
+    side: -1,
+    chapter: 10,
+    label: "Arrival",
+    arrival: true,
+  },
+].map((stop) => ({ crew: false, arrival: false, ...stop }));
 export const chapters = [
-  { name: "Departure", index: 0 },
-  { name: "Questions", index: 1 },
-  { name: "The scale", index: 5 },
-  { name: "Turbulence", index: 6 },
-  { name: "Intelligence", index: 8 },
-  { name: "Clarity", index: 12 },
-  { name: "Flight crew", index: 13 },
-  { name: "Arrival", index: landmarks.length - 1 },
-];
+  ["Departure", "departure"],
+  ["Questions", "q-a"],
+  ["The scale", "scale"],
+  ["Raw data", "audit"],
+  ["Python", "normalize"],
+  ["Processed data", "processed"],
+  ["SQL", "sql"],
+  ["Visual analysis", "punctuality"],
+  ["Key findings", "clarity"],
+  ["Flight crew", "crew-0"],
+  ["Arrival", "landing"],
+].map(([name, id]) => ({
+  name,
+  id,
+  index: landmarks.findIndex((stop) => stop.id === id),
+}));
 const overall = data.overall;
 const format = (n: number) => n.toLocaleString("en-US");
 const months = data.months.map((m, i) => ({
@@ -90,27 +119,62 @@ const title = (first: string, last?: string) => (
   </h2>
 );
 
+const reasonColors = ["#286589", "#568fb0", "#80adbf", "#aecbd6"];
+function CodeMoment({
+  language,
+  lines,
+}: {
+  language: string;
+  lines: string[];
+}) {
+  const tokens =
+    /(\b(?:assert|CASE|WHEN|THEN|END|AS|AND|COUNT_BIG|NULLIF|CAST|decimal|len)\b|\[[^\]]+\]|r?'[^']*'|\b\d+(?:\.\d+)?\b)/g;
+  return (
+    <figure className="code-moment" data-detail>
+      <figcaption>
+        <span className="signal" />
+        {language} · Source {language === "Python" ? "excerpts" : "excerpt"}
+      </figcaption>
+      <code>
+        {lines.map((line) => (
+          <span
+            className={`code-row ${language === "Python" && line.startsWith("assert len") ? "code-break" : ""}`}
+            data-code-line
+            key={line}
+          >
+            {line
+              .split(tokens)
+              .map((token, index) =>
+                index % 2 ? <b key={index}>{token}</b> : token,
+              )}
+          </span>
+        ))}
+      </code>
+    </figure>
+  );
+}
+
 export function LandmarkContent({
-  index,
+  id,
   portraits,
 }: {
-  index: number;
+  id: string;
   portraits: Record<string, string>;
 }) {
-  if (index === 0)
+  if (id === "departure")
     return (
       <>
         {title("Beyond", "the Delay.")}
         <p data-detail>2015 U.S. domestic flights</p>
       </>
     );
-  if (index === 1) return title("Which airlines?", "Which airports?");
-  if (index === 2) return title("When do delays peak?", "Which hours?");
-  if (index === 3)
+  if (id === "q-a") return title("Which airlines?", "Which airports?");
+  if (id === "q-b") return title("When do delays peak?", "Which hours?");
+  if (id === "q-c")
     return title("Which routes struggle?", "How often cancelled?");
-  if (index === 4)
+  if (id === "q-d")
     return title("Why cancellations?", "What drives delay minutes?");
-  if (index === 5)
+  if (id === "scale")
     return (
       <>
         <h2
@@ -134,7 +198,7 @@ export function LandmarkContent({
         </div>
       </>
     );
-  if (index === 6)
+  if (id === "audit")
     return (
       <>
         {title("October changed", "the codes.")}
@@ -152,26 +216,73 @@ export function LandmarkContent({
         </div>
       </>
     );
-  if (index === 7)
+  if (id === "normalize")
     return (
       <>
-        {title("Clean data.", "Consistent metrics.")}
-        <code className="source-line" data-detail>
-          flights[col] = original.where(~numeric, mapped)
-        </code>
-        <p data-detail>
-          <b>{format(overall.total_flights)}</b> rows retained
-        </p>
+        {title("Normalize", "airport IDs.")}
+        <CodeMoment
+          language="Python"
+          lines={[...pythonNormalize, ...pythonValidate]}
+        />
         <div className="data-flow" data-detail>
-          <span>Python</span>
-          <i />
-          <span>SQL</span>
-          <i />
-          <span>Power BI</span>
+          Raw identifiers <i /> Airport codes
         </div>
       </>
     );
-  if (index === 8)
+  if (id === "validate")
+    return (
+      <>
+        {title("Check every", "record.")}
+        <div
+          className="validation-checks"
+          data-detail
+          aria-label="Validation checks"
+        >
+          <span data-chart-label>✓ Row count</span>
+          <span data-chart-label>✓ Flight dates</span>
+        </div>
+        <p data-detail>28 provisional matches remain flagged for review.</p>
+      </>
+    );
+  if (id === "processed")
+    return (
+      <>
+        <h2
+          className="large-count"
+          data-word
+          aria-label={format(overall.total_flights)}
+        >
+          {number(overall.total_flights)}
+        </h2>
+        <p data-detail>Rows retained after cleaning</p>
+        <CodeMoment language="Python · EDA" lines={pythonEda} />
+        <div className="data-flow" data-detail>
+          Python <i /> SQL <i /> Power BI
+        </div>
+      </>
+    );
+  if (id === "sql")
+    return (
+      <>
+        {title("Count eligible", "arrivals.")}
+        <CodeMoment language="SQL" lines={sqlCounts} />
+        <div className="data-flow" data-detail>
+          Eligible flights <i /> Delays of 15+ minutes
+        </div>
+      </>
+    );
+  if (id === "sql-rate")
+    return (
+      <>
+        {title("One consistent", "delay rate.")}
+        <CodeMoment language="SQL" lines={sqlRate} />
+        <div className="kpi-excerpt" data-detail>
+          <b>{number(overall.arrival_delay_rate_pct, 2)}%</b>{" "}
+          <span>of eligible completed arrivals delayed 15+ min</span>
+        </div>
+      </>
+    );
+  if (id === "punctuality")
     return (
       <div className="punctuality-v3" data-detail>
         <div className="ring-v3">
@@ -217,7 +328,7 @@ export function LandmarkContent({
         </div>
       </div>
     );
-  if (index === 9)
+  if (id === "months")
     return (
       <>
         {title("June peaks.")}
@@ -271,7 +382,7 @@ export function LandmarkContent({
         </figure>
       </>
     );
-  if (index === 10)
+  if (id === "carriers")
     return (
       <>
         {title("A different", "arrival.")}
@@ -298,23 +409,69 @@ export function LandmarkContent({
         </figure>
       </>
     );
-  if (index === 11)
+  if (id === "cancellations")
     return (
       <>
-        {title("The disruption", "behind the delay.")}
-        <div className="data-split disruptions-v3" data-detail>
-          <span>
-            <b>{number(data.cancellation_reasons[0].share_pct, 2)}%</b> of
-            cancellations: weather
-          </span>
-          <span>
-            <b>{number(data.delay_causes[0].reported_minutes / 1e6, 2)}M</b>{" "}
-            minutes: late aircraft
-          </span>
-        </div>
+        {title("Why flights", "were cancelled.")}
+        <figure className="reason-chart" data-detail>
+          <figcaption>
+            {format(overall.cancelled_flights)} cancelled flights
+          </figcaption>
+          <div className="reason-strip" aria-hidden="true">
+            {data.cancellation_reasons.map((reason, index) => (
+              <span
+                key={reason.code}
+                style={{
+                  width: `${(reason.flights / overall.cancelled_flights) * 100}%`,
+                  color: reasonColors[index],
+                }}
+              >
+                <i data-bar={index} />
+              </span>
+            ))}
+          </div>
+          <dl>
+            {data.cancellation_reasons.map((reason, index) => (
+              <div key={reason.code} data-chart-label>
+                <dt>
+                  <i style={{ background: reasonColors[index] }} />
+                  {reason.reason}
+                </dt>
+                <dd>
+                  {format(reason.flights)} <b>{reason.share_pct.toFixed(2)}%</b>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </figure>
       </>
     );
-  if (index === 12)
+  if (id === "disruptions")
+    return (
+      <>
+        {title("Where delay", "minutes add up.")}
+        <figure className="bar-chart-v3" data-detail>
+          <figcaption>Reported delay minutes · top 3 causes</figcaption>
+          {data.delay_causes.slice(0, 3).map((cause, index) => (
+            <div className="bar-v3" key={cause.reason}>
+              <span>{cause.reason}</span>
+              <b title={format(cause.reported_minutes) + " minutes"}>
+                {number(cause.reported_minutes / 1e6, 2)}M
+              </b>
+              <span className="bar-track-v3">
+                <i
+                  data-bar={index}
+                  style={{
+                    width: `${(cause.reported_minutes / data.delay_causes[0].reported_minutes) * 100}%`,
+                  }}
+                />
+              </span>
+            </div>
+          ))}
+        </figure>
+      </>
+    );
+  if (id === "clarity")
     return (
       <>
         {title("From complexity", "to clarity.")}
@@ -324,7 +481,7 @@ export function LandmarkContent({
         </p>
       </>
     );
-  if (index === landmarks.length - 1)
+  if (id === "landing")
     return (
       <>
         {title("AeroScope", "Beyond the Delay.")}
@@ -342,13 +499,18 @@ export function LandmarkContent({
         </a>
       </>
     );
-  const crew = phases[index - 13];
+  const crewIndex = Number(id.slice("crew-".length));
+  const crew = phases[crewIndex];
   const url = portraits[crew.person] ?? team.placeholder;
   return (
     <div className={`portrait-stage ${crew.lead ? "is-lead" : ""}`}>
       <div className="portrait-frame" data-portrait>
         <img
           src={url}
+          width={900}
+          height={1200}
+          decoding="async"
+          fetchPriority="low"
           alt={
             url === team.placeholder
               ? "Portrait unavailable"
@@ -381,7 +543,7 @@ export function LandmarkContent({
           {crew.role}
         </p>
         <p className="crew-detail" data-detail>
-          {crewDescriptions[index - 13]}
+          {crewDescriptions[crewIndex]}
         </p>
       </div>
     </div>

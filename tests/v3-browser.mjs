@@ -1,9 +1,25 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
+import {
+  checkpoints as stops,
+  crewPositions,
+} from "../components/v3/journey.ts";
+import {
+  pythonNormalize,
+  pythonValidate,
+  pythonEda,
+  sqlCounts,
+  sqlRate,
+} from "../components/v3/excerpts.ts";
+import jsQR from "jsqr";
+const team = JSON.parse(await readFile("data/team.json", "utf8"));
+const reference = JSON.parse(
+  await readFile("data/reference-results.json", "utf8"),
+);
 
 const base = process.env.TEST_URL || "http://127.0.0.1:3000";
-const out = "qa/v3";
+const out = "qa/v4";
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
@@ -21,6 +37,19 @@ function check(value, message) {
   assert.ok(value, message);
   passed++;
 }
+for (const [file, lines] of [
+  ["python-cleaning.py", [...pythonNormalize, ...pythonValidate]],
+  ["python-eda.py", pythonEda],
+  ["sql-kpi.sql", [...sqlCounts, ...sqlRate]],
+]) {
+  const source = (await readFile("references/code/" + file, "utf8"))
+    .split("\n")
+    .map((line) => line.trim());
+  check(
+    lines.every((line) => source.includes(line)),
+    file + " source excerpts are verbatim",
+  );
+}
 const read = (page) =>
   page
     .locator(selectors.flight)
@@ -29,7 +58,10 @@ const wait = async (page, condition, arg, timeout = 24000) =>
   page.waitForFunction(condition, arg, { timeout });
 async function seek(page, u) {
   const current = await read(page);
-  if (Math.abs(current.progress - u) < 0.004 && Math.abs(current.velocity) < 70)
+  if (
+    Math.abs(current.progress - u) < 0.0023 &&
+    Math.abs(current.velocity) < 70
+  )
     return;
   const rail = page.locator(selectors.rail);
   await rail.evaluate((el, target) => {
@@ -49,8 +81,8 @@ async function seek(page, u) {
           document.querySelector("canvas").dataset.flight,
         );
         return (
-          Math.abs(sample.progress - target) < 0.004 &&
-          Math.abs(sample.velocity) < 70
+          Math.abs(sample.progress - target) < 0.0023 &&
+          Math.abs(sample.velocity) < 38
         );
       },
       u,
@@ -111,6 +143,26 @@ try {
       (await read(page)).audio.running,
       "Explore unlocked AudioContext and decoded all three clips",
     );
+    if (width === 1366) {
+      const initial = (await read(page)).audio.accents;
+      await seek(page, stops.normalize + 0.001);
+      check(
+        (await read(page)).audio.accents === initial,
+        "Fast seek suppresses sound accents",
+      );
+      await page.waitForFunction(
+        () =>
+          JSON.parse(document.querySelector("canvas").dataset.flight).audio
+            .accents > 0,
+        {},
+        { timeout: 12000 },
+      );
+      check(
+        (await read(page)).audio.accents >= 1,
+        "A natural landmark transition triggers an audio accent",
+      );
+      await seek(page, stops.departure);
+    }
     await page.getByRole("button", { name: "Mute ambience" }).click();
     check(
       (await page
@@ -176,31 +228,98 @@ try {
       start.alignment > 0.98 && start.chase < 0,
       "Nose is tangent-aligned and camera follows behind",
     );
+    check(
+      start.length / 6775.939269880465 > 1.2 &&
+        start.length / 6775.939269880465 < 1.3,
+      "Actual flight path extends 20–30%",
+    );
     const scenes = [
-      [0.017, "departure"],
-      [0.067, "right"],
-      [0.115, "left"],
-      [0.273, "scale"],
-      [0.347, "storm"],
-      [0.391, "cloud"],
-      [0.41, "pipeline"],
-      [0.478, "ring"],
-      [0.531, "line"],
-      [0.583, "bars"],
-      [0.637, "disruptions"],
-      [0.743, "leadership"],
-      [0.833, "team"],
-      [0.999, "arrival"],
+      [stops.departure + 0.001, "departure", "departure"],
+      [stops["q-a"] - 0.017, "right-approach", "q-a"],
+      [stops["q-a"], "right", "q-a"],
+      [stops["q-a"] + 0.014, "right-exit", "q-a"],
+      [stops["q-b"] - 0.017, "left-approach", "q-b"],
+      [stops["q-b"], "left", "q-b"],
+      [stops["q-b"] + 0.014, "left-exit", "q-b"],
+      [stops.scale + 0.001, "scale", "scale"],
+      [stops.audit + 0.002, "storm", "audit"],
+      [stops.normalize, "python", "normalize"],
+      [stops.validate, "validation", "validate"],
+      [stops.processed + 0.002, "clear", "processed"],
+      [stops.sql, "sql", "sql"],
+      [stops["sql-rate"], "sql-rate", "sql-rate"],
+      [stops.punctuality + 0.001, "ring", "punctuality"],
+      [stops.months + 0.001, "line", "months"],
+      [stops.carriers + 0.001, "bars", "carriers"],
+      [stops.cancellations + 0.001, "cancellations", "cancellations"],
+      [stops.disruptions + 0.001, "disruptions", "disruptions"],
+      ...crewPositions.map((u, i) => [u + 0.001, "crew-" + i, "crew-" + i]),
+      [0.999, "arrival", "landing"],
     ];
     const headings = [];
     // Exercise the real slider with keyboard as well as deterministic value events below.
     await page.locator(selectors.rail).focus();
     await page.keyboard.press("ArrowRight");
     await page.locator(selectors.rail).blur();
-    for (const [u, name] of scenes) {
+    for (const [u, name, id] of scenes) {
       await seek(page, u);
       const state = await read(page);
       headings.push(state.heading);
+      const pose = state.landmarks.find((entry) => entry.id === id);
+      check(
+        pose && pose.weight > 0.03,
+        name + " has visible, initialized pose",
+      );
+      check(
+        state.landmarks.every(
+          (entry) =>
+            Number.isFinite(entry.x) &&
+            Number.isFinite(entry.y) &&
+            (!entry.projected || entry.depth > 2.17),
+        ),
+        name + " projection is finite and in front of near plane",
+      );
+      if (!id.startsWith("crew") && pose.weight > 0.4) {
+        const bounds = await page.locator("#" + id).boundingBox();
+        const center = (pose.x / 100) * width;
+        check(
+          bounds.x >= -1 &&
+            bounds.x + bounds.width <= width + 1 &&
+            (center < width * 0.34 || center > width * 0.66),
+          name + " fits its side zone",
+        );
+      }
+      if (name === "storm" || name === "clear") report.motion[name] = state;
+      if (id.startsWith("crew")) {
+        const person = team.scenes.flatMap((scene) => [
+          scene.leader,
+          ...scene.contributors,
+        ])[Number(id.slice(5))];
+        const expected = team.people.find(
+          (entry) => entry.id === person.person,
+        );
+        const portrait = await page
+          .locator("#" + id + " img")
+          .evaluate(async (el) => {
+            await el.decode();
+            return {
+              src: el.getAttribute("src"),
+              w: el.naturalWidth,
+              h: el.naturalHeight,
+            };
+          });
+        check(
+          portrait.src === expected.image &&
+            portrait.w === 900 &&
+            portrait.h === 1200,
+          id + " owner portrait loaded",
+        );
+        check(
+          (await page.locator("#" + id + " .crew-role").textContent()) ===
+            person.role,
+          id + " assignment retained",
+        );
+      }
       check(
         state.alignment > 0.98 && state.chase < 0,
         name + " orientation and chase camera",
@@ -213,7 +332,7 @@ try {
         heading: state.heading,
         quality: state.quality,
         frameTime: state.frameTime,
-        weights: state.weights,
+        landmarks: state.landmarks,
       });
       if (name === "ring")
         check(
@@ -231,6 +350,30 @@ try {
         );
     }
     check(
+      report.motion.storm.storm > 0.8 && report.motion.clear.storm < 0.05,
+      "Cloud and sound weather envelope clears by processed data",
+    );
+    check(
+      (await page.locator("#cancellations dd").allTextContents()).every(
+        (text, i) =>
+          text.includes(reference.cancellation_reasons[i].share_pct.toFixed(2)),
+      ),
+      "Cancellation shares match the supplied snapshot",
+    );
+    const qr = await page.locator(".arrival-qr img").evaluate(async (image) => {
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 390;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(image, 0, 0, 390, 390);
+      return Array.from(ctx.getImageData(0, 0, 390, 390).data);
+    });
+    check(
+      jsQR(new Uint8ClampedArray(qr), 390, 390)?.data ===
+        "https://github.com/jo-dawoud/Depi_Final_Project",
+      "QR decodes to source repository",
+    );
+    check(
       Math.min(...headings) < -0.12 && Math.max(...headings) > 0.12,
       "Heading changes in both directions",
     );
@@ -239,15 +382,15 @@ try {
         "https://github.com/jo-dawoud/Depi_Final_Project",
       "Final source link matches QR",
     );
-    await seek(page, 0.559);
+    await seek(page, stops.carriers - 0.018);
     const partial = await page
       .locator("#carriers [data-bar='0']")
       .evaluate((el) => getComputedStyle(el).transform);
-    await seek(page, 0.585);
+    await seek(page, stops.carriers + 0.002);
     const full = await page
       .locator("#carriers [data-bar='0']")
       .evaluate((el) => getComputedStyle(el).transform);
-    await seek(page, 0.559);
+    await seek(page, stops.carriers - 0.018);
     const restored = await page
       .locator("#carriers [data-bar='0']")
       .evaluate((el) => getComputedStyle(el).transform);

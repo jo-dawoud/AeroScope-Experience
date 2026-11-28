@@ -1,12 +1,14 @@
-# AeroScope V3
+# AeroScope V4
 
-The desktop experience follows a locally hosted, licensed A350 along a curved three-dimensional route. An arc-length clock integrates wheel impulses and decays toward 23 world units per second at idle. The camera stays on a damped rear follow rail. Flight plan jumps and the progress control set destinations for the same clock. Pause freezes travel, and reverse input rewinds the route and landmark geometry.
+V4 extends the approved V3 flight on the same Airbus A350, chase camera, wheel flight clock, and Explore entrance. The 34-point spline extends the actual flown route by approximately a quarter. Eleven chapters use stable story IDs and spatial camera-relative cues. Wheel flight stays live at idle. Seek braking is separate from wheel acceleration.
 
-Cloud banks use shaded impostors baked from original volumetric density fields. Their positions, fog, foreground occlusion, and velocity streaks share the WebGL world. The story uses world-projected landmark coordinates and GSAP cue timelines, with native ring, line, and bar graphics. The evidence drawer retains the original question and answer texts and notes the data gaps.
+Landmarks stay on their assigned side and move outward as they depart. World anchors supply subtle, damped depth cues. The camera-space check rejects unsafe projections before perspective division, and their influence reaches zero before the near plane. Window lengths use adjacent landmark spacing, with extra separation for full-width crew beats. CSS compositor transforms replace geometry writes, inactive cues are skipped, and only chapter changes update React state.
 
-The Explore gesture unlocks three local ambient loops. The audio engine smooths loop seams and blends engine, storm, and clear ambience as position and velocity change. Quiet entry, mute, pause, off-tab suspension, and replay are supported. Narration is omitted. Crew scenes use the supplied neutral portrait where a team photo is missing. Reduced motion, narrow viewports, and WebGL initialization failure present a readable edition.
+The journey introduces source excerpts from Python cleaning, Python EDA, and SQL. The base data visualizations are joined by a proportional cancellation-reason strip and reported-delay-minute bars. The charts use the supplied reference results. The engineering sequence builds storm clouds and filtered storm ambience, then clears throughout normalization, validation, and the processed-data milestone. Light synthesized air cues respond to a small set of continuous landmark transitions and are suppressed during seeks.
 
-## Run and verify
+The six owner-approved 900 × 1200 portrait files are stored as supplied. All eight crew beats reuse those files by person ID and retain the roles in `data/team.json`. The browser fetches portraits early at low priority and reserves their dimensions.
+
+## Verification
 
 Use Node 24 and Chromium.
 
@@ -15,13 +17,9 @@ npm ci
 npm run lint
 npm run typecheck
 npm run build
-npm start
+npm run test:motion
 ```
 
-Run `npm run test:motion` for the headless flight clock tests. Run `NEXT_PUBLIC_FLIGHT_DIAGNOSTICS=1 npm run build` and start that build before running `npm test`. The browser suite uses `TEST_URL` (default `http://127.0.0.1:3000`) and `CHROMIUM_PATH` (default `/usr/bin/chromium`). Diagnostics are omitted from ordinary production builds. Local captures and measured frame times are saved under `qa/v3/`.
+Build once with `NEXT_PUBLIC_FLIGHT_DIAGNOSTICS=1 npm run build` and start that build before running `npm test`. The browser test uses `TEST_URL` (defaults to `http://127.0.0.1:3000`) and `CHROMIUM_PATH` (defaults to `/usr/bin/chromium`). Local captures and measured frame times are saved under `qa/v4/`. The production build omits diagnostic telemetry.
 
-See [reference research](qa/reference-notes.md) and [asset credits](public/ASSET_CREDITS.md). The main ATMOS site and public Wawatmos deployment were blocked from the managed browser. The Wawatmos GitHub source was accessible and was run locally for visual comparison.
-
-## Preview
-
-The Vercel Git integration is enabled for this repository. Push the V3 branch as a preview and confirm the deployed SHA before visual approval. Production remains on its existing branch until owner review. No runtime secrets or external calls are required by the site.
+See [reference research](qa/reference-notes.md) and [asset credits](public/ASSET_CREDITS.md). The V4 work is for preview on `redesign/v4`, with production promotion after owner review.

@@ -51,6 +51,24 @@ export function createAmbience() {
     paused = false,
     disposed = false,
     ended = false;
+  let currentAccent: AudioBufferSourceNode | null = null;
+  function cancelAccent() {
+    currentAccent?.stop();
+    currentAccent = null;
+  }
+  let lastAccent = -10,
+    accents = 0;
+  const noise = context.createBuffer(
+    1,
+    Math.floor(context.sampleRate * 0.3),
+    context.sampleRate,
+  );
+  let seed = 129;
+  const samples = noise.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    samples[i] = seed / 2147483648 - 1;
+  }
   const ready = Promise.all(
     filenames.map(async (name, index) => {
       const file = await fetch("/audio/" + name + ".mp3");
@@ -83,14 +101,57 @@ export function createAmbience() {
     },
     mute() {
       enabled = false;
+      cancelAccent();
       main.gain.cancelScheduledValues(context.currentTime);
       main.gain.setValueAtTime(0, context.currentTime);
     },
     pause(value: boolean) {
       paused = value;
       sync();
-      if (value) void context.suspend().catch(() => {});
-      else if (enabled) void context.resume().catch(() => {});
+      if (value) {
+        cancelAccent();
+        void context.suspend().catch(() => {});
+      } else if (enabled) void context.resume().catch(() => {});
+    },
+    accent(exiting: boolean) {
+      const now = context.currentTime;
+      if (
+        !enabled ||
+        paused ||
+        ended ||
+        document.hidden ||
+        context.state !== "running" ||
+        now - lastAccent < 1.25 ||
+        sources.filter(Boolean).length < 3
+      )
+        return;
+      lastAccent = now;
+      accents++;
+      const hiss = context.createBufferSource();
+      hiss.buffer = noise;
+      currentAccent = hiss;
+      const band = context.createBiquadFilter();
+      band.type = "bandpass";
+      band.Q.value = 0.8;
+      band.frequency.setValueAtTime(exiting ? 1150 : 530, now);
+      band.frequency.exponentialRampToValueAtTime(
+        exiting ? 420 : 1450,
+        now + 0.25,
+      );
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(exiting ? 0.024 : 0.041, now + 0.073);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.29);
+      hiss.connect(band);
+      band.connect(gain);
+      gain.connect(main);
+      hiss.onended = () => {
+        if (currentAccent === hiss) currentAccent = null;
+        hiss.disconnect();
+        band.disconnect();
+        gain.disconnect();
+      };
+      hiss.start(now);
     },
     mix(storm: number, boost: number, clear: number, finish: number) {
       ended = finish >= 1;
@@ -122,6 +183,7 @@ export function createAmbience() {
     state() {
       return {
         running: context.state === "running",
+        accents,
         enabled,
         paused,
         loaded: sources.filter(Boolean).length,
@@ -130,6 +192,7 @@ export function createAmbience() {
     },
     dispose() {
       disposed = true;
+      cancelAccent();
       for (const node of sources) node?.stop();
       void context.close().catch(() => {});
     },

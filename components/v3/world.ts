@@ -2,6 +2,11 @@ import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { FlightClock, clamp, damp, smooth } from "./motion";
+import {
+  checkpoints as stops,
+  crewPositions,
+  routePointCount,
+} from "./journey";
 
 const up = new T.Vector3(0, 1, 0);
 const glbNose = new T.Vector3(1, 0, 0);
@@ -153,7 +158,7 @@ export async function createWorld(
 
   const route = new T.CatmullRomCurve3(
     Array.from(
-      { length: 27 },
+      { length: routePointCount },
       (_, i) =>
         new T.Vector3(
           137 * Math.sin(i * 0.53) - 137 * Math.sin(0),
@@ -164,7 +169,7 @@ export async function createWorld(
     false,
     "centripetal",
   );
-  route.arcLengthDivisions = 7000;
+  route.arcLengthDivisions = 9000;
   route.updateArcLengths();
   const clock = new FlightClock(route.getLength());
   const camera = new T.PerspectiveCamera(42, 1, 0.17, 1040);
@@ -180,6 +185,10 @@ export async function createWorld(
     craftWorld = new T.Quaternion(),
     look = new T.Matrix4();
   const projection = new T.Vector3();
+  const scratch = new T.Vector3(),
+    streakPoint = new T.Vector3(),
+    streakEnd = new T.Vector3();
+  const cloudTint = new T.Color();
   let random = 94276;
   function rng() {
     random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
@@ -219,8 +228,8 @@ export async function createWorld(
     clouds.push({ sprite, u });
   }
   // Lower cloud deck, corridor banks, and high wisps occupy distinct depth bands.
-  for (let i = 0; i < 355; i++) {
-    const u = i / 355,
+  for (let i = 0; i < 446; i++) {
+    const u = i / 446,
       side = i % 2 ? 1 : -1;
     cloud(u, side * (25 + rng() * 166), -23 - rng() * 31, 77 + rng() * 86, i);
     if (i % 2 === 0)
@@ -241,16 +250,35 @@ export async function createWorld(
       );
   }
   for (const [i, u] of [
-    0.068, 0.182, 0.304, 0.389, 0.459, 0.642, 0.874, 0.963,
+    0.068,
+    0.182,
+    stops.audit + 0.016,
+    stops.normalize + 0.004,
+    stops.cancellations,
+    0.885,
+    0.964,
   ].entries()) {
     cloud(u, 7, -5, 138, i + 2);
     cloud(u + 0.004, -17, 1, 94, i + 5);
+  }
+  for (let i = 0; i < 33; i++) {
+    const u = stops.audit - 0.022 + i * 0.0022;
+    cloud(
+      u,
+      (i % 2 ? 1 : -1) * (18 + rng() * 59),
+      -17 + rng() * 10,
+      63 + rng() * 52,
+      i,
+    );
   }
   for (let i = 0; i < 21; i++) {
     const u = 1.006 + i * 0.0037,
       side = i % 2 ? 1 : -1;
     cloud(u, side * (56 + rng() * 117), -37 - rng() * 25, 80 + rng() * 86, i);
   }
+  clouds.sort((a, b) => a.u - b.u);
+  const visible = new Set<Cloud>();
+  const nextVisible = new Set<Cloud>();
   const streakData = new Float32Array(36 * 6);
   const streakGeo = new T.BufferGeometry().setAttribute(
     "position",
@@ -272,7 +300,8 @@ export async function createWorld(
   ]);
   const dataPoints = new Float32Array(980 * 3);
   for (let i = 0; i < dataPoints.length; i += 3) {
-    const dataU = 0.229 + rng() * 0.21;
+    const dataU =
+      stops.scale - 0.025 + rng() * (stops.processed - stops.scale + 0.06);
     const point = route.getPointAt(dataU);
     point.x += (rng() - 0.5) * 116;
     point.y += (rng() - 0.5) * 42;
@@ -298,7 +327,7 @@ export async function createWorld(
   function setAnchors(sections: { u: number; side: number }[]) {
     anchors.length = 0;
     for (const section of sections) {
-      const u = clamp(section.u + 0.0065, 0, 1);
+      const u = clamp(section.u + 0.012, 0, 1);
       route.getPointAt(u, anchorPoint);
       anchorRight.crossVectors(route.getTangentAt(u), up).normalize();
       anchors.push({
@@ -311,8 +340,38 @@ export async function createWorld(
     }
   }
   function project(index: number) {
-    projection.copy(anchors[index].position).project(camera);
-    return projection;
+    const worldAnchor = anchors[index].position;
+    const depth = -projection
+      .copy(worldAnchor)
+      .applyMatrix4(camera.matrixWorldInverse).z;
+    if (
+      !Number.isFinite(depth) ||
+      depth <= camera.near + 2 ||
+      depth >= camera.far
+    ) {
+      return { depth, y: 0, projected: false };
+    }
+    projection.applyMatrix4(camera.projectionMatrix);
+    const valid =
+      Number.isFinite(projection.x) &&
+      Number.isFinite(projection.y) &&
+      Math.abs(projection.x) < 3 &&
+      Math.abs(projection.y) < 3;
+    // Ease the influence to zero before an anchor reaches the near plane or frame edge.
+    const influence = valid
+      ? smooth(4, 32, depth) *
+        (1 -
+          smooth(
+            1,
+            3,
+            Math.max(Math.abs(projection.x), Math.abs(projection.y)),
+          ))
+      : 0;
+    return {
+      depth,
+      y: valid ? clamp(projection.y, -1, 1) * influence : 0,
+      projected: valid,
+    };
   }
 
   let lastRoll = 0,
@@ -339,8 +398,16 @@ export async function createWorld(
     route.getTangentAt(clamp(u, 0.0001, 0.9999), tangent);
     route.getTangentAt(clamp(u + 0.006, 0.0001, 0.9999), later);
     right.crossVectors(tangent, up).normalize();
-    const storm = smooth(0.333, 0.365, u) * (1 - smooth(0.424, 0.477, u));
+    const storm =
+      smooth(stops.scale + 0.016, stops.audit + 0.006, u) *
+      (1 - smooth(stops.normalize - 0.006, stops.processed - 0.008, u));
+    const clearAir =
+      smooth(stops.validate, stops.processed, u) *
+      (1 - smooth(stops.carriers, stops.clarity, u));
     const finish = smooth(0.92, 0.985, u);
+    const crew =
+      smooth(crewPositions[0] - 0.024, crewPositions[0] - 0.003, u) *
+      (1 - smooth(crewPositions.at(-1)! + 0.008, 0.971, u));
     const targetBank = clamp(
       -later.dot(right) * 9 * (0.65 + Math.abs(clock.speed) / 230),
       -0.54,
@@ -348,9 +415,10 @@ export async function createWorld(
     );
     lastRoll = damp(lastRoll, targetBank, 3.1, dt);
     jet.position.copy(p);
-    look.lookAt(new T.Vector3(), tangent, up);
+    look.lookAt(scratch.set(0, 0, 0), tangent, up);
     jet.quaternion.setFromRotationMatrix(look);
-    bankFrame.rotation.z = lastRoll + 0.018 * Math.sin(elapsed * 1.8);
+    bankFrame.rotation.z =
+      lastRoll + (0.018 + storm * 0.027) * Math.sin(elapsed * 1.8);
     bankFrame.position.y = 0.2 * Math.sin(elapsed * 1.65);
     fit.getWorldQuaternion(craftWorld);
     front.copy(glbNose).applyQuaternion(craftWorld);
@@ -363,17 +431,18 @@ export async function createWorld(
     const trailing =
       43 +
       finish * 14 +
+      crew * 9 +
       Math.min(12, Math.max(0, clock.speed - IDLE_FOR_FOV) * 0.05);
     chasePosition
       .copy(p)
       .addScaledVector(tangent, -trailing)
-      .addScaledVector(right, 6.8 * currentRail - 2.4);
+      .addScaledVector(right, 6.8 * currentRail * (1 - 0.8 * crew) - 2.4);
     chasePosition.y += 10.2 + finish * 8;
     target
       .copy(p)
       .addScaledVector(tangent, 24)
-      .addScaledVector(right, 5.7 * currentRail);
-    target.y += 1;
+      .addScaledVector(right, 5.7 * currentRail * (1 - 0.86 * crew));
+    target.y += 2.2 + crew * 6.1;
     if (entrance < 0.995) {
       // Connect the cover's three-quarter view to the chase rail in one camera move.
       const coverOffset = new T.Vector3()
@@ -411,35 +480,46 @@ export async function createWorld(
     sky.material.uniforms.storm.value = storm;
     sky.material.uniforms.arrival.value = finish;
     (scene.fog as T.FogExp2).color.copy(fogDay).lerp(fogStorm, storm);
-    (scene.fog as T.FogExp2).density = 0.0026 + 0.0008 * storm;
-    const cloudTint = new T.Color().setRGB(
-      1 - storm * 0.265,
-      1 - storm * 0.16,
-      1 - storm * 0.06,
-    );
+    (scene.fog as T.FogExp2).density =
+      0.00245 + 0.00135 * storm - 0.00055 * clearAir;
+    sun.intensity = 2.7 - storm * 1.3 + clearAir * 0.42;
+    cloudTint.setRGB(1 - storm * 0.265, 1 - storm * 0.16, 1 - storm * 0.06);
     for (const material of materials) material.color.copy(cloudTint);
     let visibleClouds = 0,
       coverOcclusion = 0;
-    for (const entry of clouds) {
-      const distanceSquared = entry.sprite.position.distanceToSquared(
-        camera.position,
-      );
-      entry.sprite.visible =
-        entry.u > u - 0.028 &&
-        entry.u < u + 0.102 &&
-        distanceSquared < 640 * 640 &&
-        (live || entry.u > 0.012 || distanceSquared > 100 * 100);
-      if (entry.sprite.visible) {
-        visibleClouds++;
-        const distance = entry.sprite.position.distanceTo(camera.position);
+    let low = 0,
+      high = clouds.length;
+    const minU = u - 0.024;
+    const maxU = u + 0.088 - clearAir * 0.01;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (clouds[middle].u < minU) low = middle + 1;
+      else high = middle;
+    }
+    nextVisible.clear();
+    for (let i = low; i < clouds.length && clouds[i].u < maxU; i++) {
+      const entry = clouds[i];
+      const d2 = entry.sprite.position.distanceToSquared(camera.position);
+      if (d2 >= 640 * 640 || (!live && entry.u <= 0.012 && d2 <= 10000))
+        continue;
+      entry.sprite.visible = true;
+      nextVisible.add(entry);
+      if (d2 < 2304)
         coverOcclusion = Math.max(
           coverOcclusion,
-          (1 - smooth(10, 48, distance)) * 0.78,
+          (1 - smooth(10, 48, Math.sqrt(d2))) * 0.78,
         );
-      }
     }
+    for (const entry of visible)
+      if (!nextVisible.has(entry)) entry.sprite.visible = false;
+    visible.clear();
+    for (const entry of nextVisible) visible.add(entry);
+    visibleClouds = visible.size;
+    for (const material of materials) material.opacity = 1 - clearAir * 0.42;
     field.material.opacity =
-      smooth(0.215, 0.248, u) * (1 - smooth(0.407, 0.443, u)) * 0.83;
+      smooth(stops.scale - 0.046, stops.scale - 0.01, u) *
+      (1 - smooth(stops.validate, stops.processed, u)) *
+      0.83;
     field.visible = field.material.opacity > 0.005;
     const boost = smooth(42, 155, Math.abs(clock.speed));
     streakMat.opacity = boost * 0.23;
@@ -447,12 +527,14 @@ export async function createWorld(
     if (streaks.visible) {
       for (const [i, [x, y, z]] of streakSeeds.entries()) {
         const depth = ((((z + 1 - elapsed * 0.43) % 1) + 1) % 1) * 145;
-        const point = p
-          .clone()
+        const point = streakPoint
+          .copy(p)
           .addScaledVector(tangent, depth - 15)
           .addScaledVector(right, x * 98);
         point.y += y * 46;
-        const end = point.clone().addScaledVector(tangent, -3 - boost * 13);
+        const end = streakEnd
+          .copy(point)
+          .addScaledVector(tangent, -3 - boost * 13);
         point.toArray(streakData, i * 6);
         end.toArray(streakData, i * 6 + 3);
       }

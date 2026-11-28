@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { createWorld } from "./world";
 import { createAmbience } from "./audio";
-import { clamp, smooth } from "./motion";
+import { clamp, cuePose, cueWindow, damp, smooth } from "./motion";
 import {
   chapters,
   evidence,
@@ -12,6 +12,7 @@ import {
   source,
 } from "./landmarks";
 import questions from "@/data/business-questions.json";
+import { checkpoints as stops } from "./journey";
 
 type World = Awaited<ReturnType<typeof createWorld>>;
 type Sound = ReturnType<typeof createAmbience>;
@@ -22,7 +23,7 @@ const debug =
   process.env.NEXT_PUBLIC_FLIGHT_DIAGNOSTICS === "1";
 
 function buildCue(element: HTMLElement, index: number) {
-  const main = element.querySelector("[data-word]");
+  const main = element.querySelectorAll("[data-word] > span, [data-word] > em");
   const facts = element.querySelectorAll("[data-detail]");
   const portrait = element.querySelector("[data-portrait]");
   const roles = element.querySelectorAll("[data-role]");
@@ -34,11 +35,19 @@ function buildCue(element: HTMLElement, index: number) {
   });
   const timing = { progress: 0 };
   timeline.to(timing, { progress: 1, duration: 1, ease: "none" }, 0);
-  if (main)
+  if (main.length)
     timeline.fromTo(
       main,
-      { clipPath: "inset(0 100% 0 0)", x: index % 2 ? 38 : -38 },
-      { clipPath: "inset(0 0% 0 0)", x: 0, duration: 0.33 },
+      {
+        clipPath: "inset(-0.2em 100% -0.25em -0.08em)",
+        x: index % 2 ? 38 : -38,
+      },
+      {
+        clipPath: "inset(-0.2em -0.12em -0.25em -0.08em)",
+        x: 0,
+        duration: 0.33,
+        stagger: 0.09,
+      },
       0,
     );
   if (facts.length)
@@ -69,8 +78,8 @@ function buildCue(element: HTMLElement, index: number) {
     );
     timeline.fromTo(
       portrait.querySelector("img"),
-      { scale: 1.19 },
-      { scale: 1.01, duration: 0.8 },
+      { scale: 0.96, xPercent: index % 2 ? 2 : -2 },
+      { scale: 1, xPercent: 0, duration: 0.8 },
       0,
     );
   }
@@ -87,6 +96,27 @@ function buildCue(element: HTMLElement, index: number) {
       0.14 + i * 0.065,
     ),
   );
+  const codeLines = element.querySelectorAll("[data-code-line]");
+  const chartLabels = element.querySelectorAll("[data-chart-label]");
+  if (codeLines.length)
+    timeline.fromTo(
+      codeLines,
+      { clipPath: "inset(0 100% 0 0)", opacity: 0 },
+      {
+        clipPath: "inset(0 0% 0 0)",
+        opacity: 1,
+        stagger: 0.12,
+        duration: 0.32,
+      },
+      0.2,
+    );
+  if (chartLabels.length)
+    timeline.fromTo(
+      chartLabels,
+      { opacity: 0, y: 7 },
+      { opacity: 1, y: 0, duration: 0.26, stagger: 0.08 },
+      0.35,
+    );
   bars.forEach((bar, i) =>
     timeline.fromTo(
       bar,
@@ -113,7 +143,11 @@ function buildCue(element: HTMLElement, index: number) {
     last = -1;
   return {
     paint(value: number) {
-      if (Math.abs(value - last) < 0.002 && value !== 0 && value !== 1) return;
+      if (
+        value === last ||
+        (Math.abs(value - last) < 0.002 && value !== 0 && value !== 1)
+      )
+        return;
       last = value;
       timeline.progress(value);
       const amount = smooth(0.08, count ? 0.69 : 0.74, value);
@@ -163,7 +197,6 @@ export default function Flight({
     pausedRef = useRef(false),
     dialogPause = useRef(false);
   const muted = useRef(true),
-    nearest = useRef(0),
     inputHold = useRef(false);
   const [loaded, setLoaded] = useState(0),
     [ready, setReady] = useState(false),
@@ -383,6 +416,8 @@ export default function Flight({
       );
     }
     function resize() {
+      width = element.clientWidth;
+      height = element.clientHeight;
       world.current?.resize();
     }
     function onLost(event: Event) {
@@ -391,6 +426,27 @@ export default function Flight({
       cancelAnimationFrame(animation);
       accessibleFallback();
     }
+    const windows = landmarks.map((_, index) => cueWindow(landmarks, index));
+    const cards = scenes.map(() => ({
+      visible: false,
+      inert: false,
+      projectionY: 0,
+    }));
+    const accents = new Set([
+      "departure",
+      "normalize",
+      "processed",
+      "sql-rate",
+      "cancellations",
+      "crew-0",
+      "landing",
+    ]);
+    let previousU = 0,
+      previousChapter = 0,
+      railValue = -1,
+      seekOpacity = 1;
+    let width = element.clientWidth,
+      height = element.clientHeight;
     function render(now: number) {
       if (stop || storedContextLost) return;
       animation = requestAnimationFrame(render);
@@ -423,86 +479,95 @@ export default function Flight({
       }
       const sample = engine.draw(dt, live.current);
       const u = sample.progress;
+      const targetSeekOpacity = engine.clock.navigating
+        ? 1 - smooth(185, 375, Math.abs(sample.velocity))
+        : 1;
+      seekOpacity = damp(seekOpacity, targetSeekOpacity, 16, dt);
       const haze = sample.coverOcclusion * (live.current ? 0.37 : 0);
       element.style.setProperty("--haze", String(haze));
       element.style.setProperty("--travel", String(u));
-      element.style.setProperty("--storm", String(sample.storm));
-      if (rail.current && !inputHold.current)
-        rail.current.value = String(u * 1000);
+      const nextRail = Math.round(u * 1000);
+      if (rail.current && !inputHold.current && nextRail !== railValue) {
+        rail.current.value = String(nextRail);
+        railValue = nextRail;
+      }
       let best = 0,
         minDistance = 1;
-      const weights: number[] = [];
+      const diagnostic:
+        | Array<
+            ReturnType<typeof cuePose> & {
+              id: string;
+              depth: number;
+              projected: boolean;
+            }
+          >
+        | undefined = debug ? [] : undefined;
       for (const [index, landmark] of landmarks.entries()) {
         const diff = u - landmark.u;
         if (Math.abs(diff) < minDistance) {
           minDistance = Math.abs(diff);
           best = index;
         }
-        const isCrew = landmark.chapter === 6;
-        const widen = isCrew ? 0.65 : 1;
-        const lastBeat = index === landmarks.length - 1;
-        const appear =
-          index === 0 ? 1 : smooth(-0.038 * widen, -0.011 * widen, diff);
-        const depart = lastBeat
-          ? 1
-          : 1 - smooth(0.007 * widen, 0.029 * widen, diff);
-        const weight = clamp(
-          isCrew ? Math.pow(appear * depart, 1.45) : appear * depart,
-          0,
-          1,
-        );
+        const window = windows[index];
         const scene = scenes[index];
-        if (debug) weights.push(weight);
-        scene.style.setProperty("--weight", String(weight));
-        scene.toggleAttribute("inert", weight < 0.68);
-        if (weight < 0.004) continue;
-        const reveal =
-          index === 0
-            ? smooth(0, 0.016, u)
-            : smooth(-0.032 * widen, -0.002 * widen, diff);
-        cues[index].paint(reveal);
-        const projected = engine.project(index);
-        const approach = smooth(-0.034, 0.018, diff);
-        const drift = clamp(projected.x * 50 - landmark.side * 22, -18, 18);
-        const side = landmark.side;
-        const screenMargin = 26 - (1 - weight) * 12;
-        const panelX = lastBeat
-          ? 28
-          : isCrew
-            ? 50 + drift * 0.18
-            : clamp(
-                50 +
-                  side * 22 +
-                  drift * 0.55 +
-                  side * smooth(0.005, 0.033, diff) * 7,
-                screenMargin,
-                100 - screenMargin,
-              );
-        const panelY = lastBeat
-          ? 49
-          : isCrew
-            ? 50
-            : clamp(44 - projected.y * 13, 36, 54);
-        const scale = lastBeat
-          ? 0.89 + approach * 0.11
-          : isCrew
-            ? 0.91 + approach * 0.09
-            : 0.65 + approach * 0.43;
-        scene.style.setProperty("--x", panelX + "%");
-        scene.style.setProperty("--y", panelY + "%");
-        scene.style.setProperty("--scale", String(scale));
+        const card = cards[index];
+        const inWindow =
+          diff >= window.enterAt &&
+          (window.stop.arrival || diff <= window.exitAt);
+        if (!inWindow) {
+          if (card.visible || !card.inert) {
+            scene.style.setProperty("--weight", "0");
+            scene.inert = true;
+            card.visible = false;
+            card.inert = true;
+            card.projectionY = 0;
+          }
+          continue;
+        }
+        const projection = engine.project(index);
+        card.projectionY = damp(card.projectionY, projection.y, 16, dt);
+        const pose = cuePose(window, u, card.projectionY);
+        const safeDepth = Number.isFinite(projection.depth)
+          ? smooth(3, 25, projection.depth)
+          : 0;
+        pose.weight *= safeDepth * seekOpacity;
+        cues[index].paint(pose.cue);
+        // All transforms are ready before opacity becomes nonzero, even after a seek.
         scene.style.setProperty(
-          "--angle",
-          String(side * (1 - approach) * -13) + "deg",
+          "--pose",
+          `translate3d(${((pose.x * width) / 100).toFixed(2)}px,${((pose.y * height) / 100).toFixed(2)}px,0) translate(-50%,-50%) scale(${pose.scale.toFixed(4)}) rotateY(${pose.angle.toFixed(2)}deg)`,
         );
-        scene.style.setProperty(
-          "--blur",
-          String((1 - smooth(0.13, 0.76, weight)) * 7) + "px",
-        );
+        scene.style.setProperty("--weight", pose.weight.toFixed(4));
+        const inert = pose.weight < 0.64;
+        if (card.inert !== inert) scene.inert = inert;
+        card.inert = inert;
+        card.visible = true;
+        diagnostic?.push({
+          id: landmark.id,
+          depth: projection.depth,
+          projected: projection.projected,
+          ...pose,
+        });
+        if (
+          live.current &&
+          !muted.current &&
+          accents.has(landmark.id) &&
+          Math.abs(sample.velocity) < 170 &&
+          !engine.clock.navigating &&
+          pose.weight > 0.08 &&
+          Math.abs(u - previousU) < 0.007
+        ) {
+          const entry = landmark.u + window.enterAt * 0.62;
+          const exit = landmark.u + window.releaseAt + 0.003;
+          if (previousU < entry && u >= entry) audio.current?.accent(false);
+          else if (!landmark.arrival && previousU < exit && u >= exit)
+            audio.current?.accent(true);
+        }
       }
-      if (nearest.current !== best) {
-        nearest.current = best;
-        setActiveChapter(landmarks[best].chapter);
+      previousU = u;
+      if (previousChapter !== landmarks[best].chapter) {
+        previousChapter = landmarks[best].chapter;
+        setActiveChapter(previousChapter);
       }
       const isArrival = u > 0.989;
       if (element.dataset.arrived !== String(isArrival)) {
@@ -514,7 +579,7 @@ export default function Flight({
         audio.current?.mix(
           sample.storm,
           smooth(25, 160, Math.abs(sample.velocity)),
-          smooth(0.4, 0.65, u),
+          smooth(stops.normalize, stops.processed + 0.035, u),
           smooth(0.944, 1, u),
         );
         element.style.setProperty(
@@ -529,7 +594,7 @@ export default function Flight({
           ...sample,
           frameTime: delta,
           quality,
-          weights,
+          landmarks: diagnostic,
           model: "A350",
           audio: audio.current?.state() ?? null,
         });
@@ -628,20 +693,21 @@ export default function Flight({
         )}
       </header>
       <div className="world-typography" ref={list} inert={!opened}>
-        {landmarks.map((landmark, index) => (
+        {landmarks.map((landmark) => (
           <article
             id={landmark.id}
             key={landmark.id}
-            className={`landmark ${landmark.chapter === 6 ? "crew-v3" : ""} ${landmark.chapter === 7 ? "arrival-v3" : ""} ${index === 0 ? "departure-v3" : ""}`}
+            className={`landmark ${landmark.crew ? "crew-v3" : ""} ${landmark.arrival ? "arrival-v3" : ""} ${landmark.id === "departure" ? "departure-v3" : ""}`}
             aria-label={landmark.label}
+            data-side={landmark.side}
           >
             <div className="landmark-index micro">
               <span>{String(landmark.chapter + 1).padStart(2, "0")}</span>
               <i />
               {chapters[landmark.chapter].name}
             </div>
-            <LandmarkContent index={index} portraits={portraits} />
-            {landmark.chapter === 7 && (
+            <LandmarkContent id={landmark.id} portraits={portraits} />
+            {landmark.arrival && (
               <button className="replay-v3 micro" onClick={restart}>
                 ↺ REPLAY FLIGHT
               </button>
@@ -660,7 +726,10 @@ export default function Flight({
                   ? "Paused"
                   : chapters[activeChapter].name}
             </strong>
-            <span>{String(activeChapter + 1).padStart(2, "0")} / 08</span>
+            <span>
+              {String(activeChapter + 1).padStart(2, "0")} /{" "}
+              {String(chapters.length).padStart(2, "0")}
+            </span>
           </div>
           {!fallback && (
             <div className="route-rail">

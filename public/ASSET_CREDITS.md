@@ -4,6 +4,8 @@
 
 **Cloud banks and shader sky.** Original AeroScope V3 artwork. Eight cloud textures were baked from authored 3D density fields with directional self-shadowing using `scripts/bake-clouds.py`. The textures are layered at different world-space depths and combined with a shader sky and distance fog.
 
-**Ambience, portrait placeholder and QR.** Supplied AeroScope project assets. The flight, storm and clear loops use a short equal-power seam crossfade during playback. Crew photos were not supplied.
+**Ambience, portrait placeholder and QR.** Supplied AeroScope project assets. The flight, storm and clear loops use a short equal-power seam crossfade during playback. Portraits for V4 are credited below.
 
 **References.** ATMOS by Leeroy and Wawatmos by Wawa Sensei informed the study of camera framing and spatial pacing. This implementation uses its own artwork, flight engine and source code.
+
+**V4 crew portraits.** The six WebP originals were supplied and approved for this presentation by the project owner. They are included byte for byte with the owner-provided filename mapping.
