@@ -17,9 +17,11 @@ export class FlightClock {
   private destination: number | null = null;
 
   readonly length: number;
+  private readonly continuous: boolean;
 
-  constructor(length: number) {
+  constructor(length: number, continuous = false) {
     this.length = length;
+    this.continuous = continuous;
   }
 
   get navigating() {
@@ -36,7 +38,7 @@ export class FlightClock {
   }
 
   navigate(distance: number) {
-    this.destination = clamp(distance, 0, this.length);
+    this.destination = this.continuous ? distance : clamp(distance, 0, this.length);
     this.impulse = 0;
   }
 
@@ -65,7 +67,9 @@ export class FlightClock {
       this.destination === null ? 3.6 : 7.4,
       dt,
     );
-    this.distance = clamp(this.distance + this.speed * dt, 0, this.length);
+    this.distance += this.speed * dt;
+    if (this.continuous) return;
+    this.distance = clamp(this.distance, 0, this.length);
     if (
       (this.distance === 0 && this.speed < 0) ||
       (this.distance === this.length && this.speed > 0)
@@ -75,37 +79,13 @@ export class FlightClock {
   }
 }
 
-type Stop = { u: number; side: number; crew?: boolean; arrival?: boolean };
-
-export function cueWindow(stops: Stop[], index: number) {
-  const stop = stops[index];
-  const priorGap = index === 0 ? 0.04 : stop.u - stops[index - 1].u;
-  const nextGap =
-    index === stops.length - 1 ? 0.055 : stops[index + 1].u - stop.u;
-  const mixedWithCrew = [stop, stops[index - 1], stops[index + 1]].some(
-    (s) => s?.crew,
-  );
-  // The double-width portraits cannot overlap a neighbouring panel.
-  const share = mixedWithCrew ? 0.49 : 0.61;
-  return {
-    stop,
-    first: index === 0,
-    enterAt: -Math.min(priorGap * share, 0.031),
-    holdAt: -Math.min(priorGap * 0.13, 0.008),
-    releaseAt: Math.min(nextGap * 0.15, 0.008),
-    exitAt: Math.min(nextGap * share, 0.032),
-  };
-}
-
 export function cuePose(
-  window: ReturnType<typeof cueWindow>,
-  position: number,
-  projectedY: number,
+  stop: { side: number; crew: boolean; arrival: boolean },
+  phase: { entrance: number; exit: number },
+  drift: number,
 ) {
-  const { stop, first, enterAt, holdAt, releaseAt, exitAt } = window;
-  const distance = position - stop.u;
-  const approach = smooth(enterAt, holdAt, distance);
-  const departure = stop.arrival ? 0 : smooth(releaseAt, exitAt, distance);
+  const approach = smooth(0, 1, phase.entrance);
+  const departure = smooth(0, 1, phase.exit);
   // This side rail only moves outward after the hold. It does not depend on
   // screen-space X, which can invert as a world anchor passes the camera.
   const side = stop.side;
@@ -119,23 +99,17 @@ export function cuePose(
       : 41.5 +
         (1 - approach) * 2 -
         departure * 1.7 -
-        clamp(projectedY, -1, 1) * 1.4;
-  const weight =
-    (first ? smooth(0, 0.007, position) : approach) * (1 - departure);
+        clamp(drift, -1, 1) * 1.4;
+  const weight = approach * (1 - departure);
   const scale = stop.crew
     ? 0.91 + approach * 0.09 - departure * 0.055
     : 0.76 + approach * 0.24 - departure * 0.13;
-  const cue = first
-    ? smooth(0, 0.017, position)
-    : stop.arrival
-      ? smooth(enterAt, -0.003, distance)
-      : smooth(enterAt, 0.001, distance);
   return {
     x,
     y,
     weight,
     scale,
     angle: -side * (1 - approach) * 11 + side * departure * 8,
-    cue,
+    cue: phase.entrance,
   };
 }

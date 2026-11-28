@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { createWorld } from "./world";
 import { createAmbience } from "./audio";
-import { clamp, cuePose, cueWindow, damp, smooth } from "./motion";
+import { clamp, cuePose, damp, smooth } from "./motion";
+import { ReadingClock } from "./reading-clock";
 import { clearance, composePanel, type PanelLayout } from "./composition";
 import {
   chapters,
@@ -22,6 +23,19 @@ const fmt = new Intl.NumberFormat("en-US");
 const debug =
   process.env.NODE_ENV !== "production" ||
   process.env.NEXT_PUBLIC_FLIGHT_DIAGNOSTICS === "1";
+
+function navigateStory(engine: World | null, reading: ReadingClock, index: number) {
+  const from = landmarks[reading.index];
+  const to = landmarks[index];
+  reading.select(index);
+  if (!engine) return;
+  const { clock } = engine;
+  const distance = clock.distance;
+  const gap = distance >= 0 && distance <= clock.length
+    ? to.u * clock.length - distance
+    : (to.u - from.u) * clock.length;
+  clock.navigate(distance + clamp(gap, -1200, 1200));
+}
 
 function measurePanel(scene: HTMLElement, crew: boolean): PanelLayout {
   const width = scene.offsetWidth;
@@ -236,6 +250,7 @@ export default function Flight({
     dialogPause = useRef(false);
   const muted = useRef(true),
     inputHold = useRef(false);
+  const [reading] = useState(() => new ReadingClock(landmarks.map((stop) => stop.minimum)));
   const [loaded, setLoaded] = useState(0),
     [ready, setReady] = useState(false),
     [fallback, setFallback] = useState(false);
@@ -321,6 +336,7 @@ export default function Flight({
   function togglePause() {
     const value = !pausedRef.current;
     pausedRef.current = value;
+    reading.interrupt();
     setPaused(value);
     audio.current?.pause(value || document.hidden || dialogPause.current);
   }
@@ -332,8 +348,7 @@ export default function Flight({
         ?.scrollIntoView({ block: "start" });
       return;
     }
-    const engine = world.current;
-    if (engine) engine.clock.navigate(landmarks[index].u * engine.clock.length);
+    navigateStory(world.current, reading, index);
     if (pausedRef.current) togglePause();
   }
   function restart() {
@@ -343,12 +358,15 @@ export default function Flight({
     }
     world.current?.clock.restart();
     world.current?.resetCamera();
+    reading.select(0, false);
+    audio.current?.restart();
     if (pausedRef.current) togglePause();
     setArrival(false);
   }
   function showDrawer(type: Drawer) {
     setPanel(type);
     dialogPause.current = true;
+    reading.interrupt();
     audio.current?.pause(true);
     drawer.current?.showModal();
   }
@@ -379,6 +397,18 @@ export default function Flight({
       return () => cancelAnimationFrame(scheduled);
     }
     const cues = scenes.map(buildCue);
+    const images = scenes.map((scene) => Array.from(scene.querySelectorAll("img")));
+    const decoded = new WeakMap<HTMLImageElement, { url: string; ready: boolean }>();
+    function imageReady(image: HTMLImageElement) {
+      if (!image.complete || !image.naturalWidth) return false;
+      const previous = decoded.get(image);
+      if (previous?.url === image.currentSrc) return previous.ready;
+      const state = { url: image.currentSrc, ready: false };
+      decoded.set(image, state);
+      void image.decode().then(() => { state.ready = true; }, () => { decoded.delete(image); });
+      return false;
+    }
+    images.flat().forEach(imageReady);
     function accessibleFallback() {
       setFallback(true);
       setReady(true);
@@ -419,9 +449,7 @@ export default function Flight({
       ) {
         event.preventDefault();
         if (event.key === "Home" || event.key === "End") {
-          world.current.clock.navigate(
-            event.key === "End" ? world.current.clock.length : 0,
-          );
+          navigateStory(world.current, reading, event.key === "End" ? landmarks.length - 1 : 0);
           return;
         }
         world.current.clock.wheel(
@@ -449,6 +477,7 @@ export default function Flight({
     };
     function visibility() {
       last = 0;
+      reading.interrupt();
       audio.current?.pause(
         document.hidden || pausedRef.current || dialogPause.current,
       );
@@ -463,13 +492,7 @@ export default function Flight({
       cancelAnimationFrame(animation);
       accessibleFallback();
     }
-    const windows = landmarks.map((_, index) => cueWindow(landmarks, index));
-    const cards = scenes.map(() => ({
-      visible: false,
-      inert: false,
-      projectionY: 0,
-      lift: 0,
-    }));
+    scenes.forEach((scene) => { scene.inert = true; });
     let layouts: PanelLayout[] = [];
     const observer = new ResizeObserver(resize);
     scenes.forEach((scene) => {
@@ -490,10 +513,13 @@ export default function Flight({
       "crew-0",
       "landing",
     ]);
-    let previousU = 0,
-      previousChapter = 0,
+    let previousChapter = 0,
       railValue = -1,
-      seekOpacity = 1;
+      previousIndex = -1,
+      previousRevision = -1,
+      lift = 0,
+      drift = 0,
+      accentPhase = "";
     const screen = { width: 1, height: 1, header: 77, perspective: 1000 };
     let introWidth = 0,
       introHeight = 0,
@@ -547,7 +573,10 @@ export default function Flight({
       const coverOpacity = intro.current
         ? Number(intro.current.style.opacity || 1)
         : 0;
-      const sample = engine.draw(dt, live.current, undefined, coverOpacity > 0.01);
+      const frame = reading.frame;
+      const index = frame.index;
+      const landmark = landmarks[index];
+      const sample = engine.draw(dt, live.current, coverOpacity > 0.01, landmark);
       const composeStart = debug ? performance.now() : 0;
       const aircraft = sample.aircraftBounds;
       const worldVisible = element.classList.contains("is-open");
@@ -582,118 +611,72 @@ export default function Flight({
           };
         }
       }
-      const u = sample.progress;
-      const targetSeekOpacity = engine.clock.navigating
-        ? 1 - smooth(185, 375, Math.abs(sample.velocity))
-        : 1;
-      seekOpacity = damp(seekOpacity, targetSeekOpacity, 16, dt);
       const haze = sample.coverOcclusion * (live.current ? 0.37 : 0);
       element.style.setProperty("--haze", String(haze));
-      element.style.setProperty("--travel", String(u));
-      const nextRail = Math.round(u * 1000);
-      if (rail.current && !inputHold.current && nextRail !== railValue) {
-        rail.current.value = String(nextRail);
-        railValue = nextRail;
+      element.style.setProperty("--travel", String(index / (landmarks.length - 1)));
+      if (rail.current && !inputHold.current && index !== railValue) {
+        rail.current.value = String(index);
+        rail.current.setAttribute("aria-valuetext", landmark.label);
+        railValue = index;
       }
-      let best = 0,
-        minDistance = 1;
-      const diagnostic:
-        | Array<
-            ReturnType<typeof cuePose> & {
-              id: string;
-              depth: number;
-              projected: boolean;
-              opacity: number;
-              clearance: number;
-              bounds: ReturnType<typeof composePanel>["bounds"];
-            }
-          >
-        | undefined = debug ? [] : undefined;
-      for (const [index, landmark] of landmarks.entries()) {
-        const diff = u - landmark.u;
-        if (Math.abs(diff) < minDistance) {
-          minDistance = Math.abs(diff);
-          best = index;
+      if (frame.revision !== previousRevision) {
+        if (previousIndex >= 0) {
+          const previous = scenes[previousIndex];
+          previous.style.setProperty("--weight", "0");
+          previous.inert = true;
         }
-        const window = windows[index];
-        const scene = scenes[index];
-        const card = cards[index];
-        const inWindow =
-          diff >= window.enterAt &&
-          (window.stop.arrival || diff <= window.exitAt);
-        if (!inWindow) {
-          if (card.visible || !card.inert) {
-            scene.style.setProperty("--weight", "0");
-            scene.inert = true;
-            card.visible = false;
-            card.inert = true;
-            card.projectionY = 0;
-            card.lift = 0;
-          }
-          continue;
-        }
-        const projection = engine.project(index);
-        card.projectionY = damp(card.projectionY, projection.y, 16, dt);
-        const pose = cuePose(window, u, card.projectionY);
-        const safeDepth = Number.isFinite(projection.depth)
-          ? smooth(3, 25, projection.depth)
-          : 0;
-        pose.weight *= safeDepth * seekOpacity;
-        const x = (pose.x * screen.width) / 100;
-        const composition = composePanel(
-          layouts[index],
-          screen,
-          aircraft,
-          { ...pose, x, y: (pose.y * screen.height) / 100 },
-          card.lift,
-          dt,
-        );
-        card.lift = composition.lift;
-        pose.weight *= composition.visibility;
-        cues[index].paint(pose.cue);
-        // All transforms are ready before opacity becomes nonzero, even after a seek.
-        scene.style.setProperty(
-          "--pose",
-          `translate3d(${x.toFixed(2)}px,${composition.y.toFixed(2)}px,0) translate(-50%,-50%) scale(${pose.scale.toFixed(4)}) rotateY(${pose.angle.toFixed(2)}deg)`,
-        );
-        scene.style.setProperty("--weight", pose.weight.toFixed(4));
-        const inert = pose.weight < 0.64;
-        if (card.inert !== inert) scene.inert = inert;
-        card.inert = inert;
-        card.visible = true;
-        diagnostic?.push({
-          id: landmark.id,
-          depth: projection.depth,
-          projected: projection.projected,
-          ...pose,
-          y: (100 * composition.y) / screen.height,
-          opacity: worldVisible ? pose.weight : 0,
-          clearance: composition.clearance,
-          bounds: composition.bounds,
-        });
-        if (
-          live.current &&
-          !muted.current &&
-          accents.has(landmark.id) &&
-          Math.abs(sample.velocity) < 170 &&
-          !engine.clock.navigating &&
-          pose.weight > 0.08 &&
-          Math.abs(u - previousU) < 0.007
-        ) {
-          const entry = landmark.u + window.enterAt * 0.62;
-          const exit = landmark.u + window.releaseAt + 0.003;
-          if (previousU < entry && u >= entry) audio.current?.accent(false);
-          else if (!landmark.arrival && previousU < exit && u >= exit)
-            audio.current?.accent(true);
-        }
+        previousIndex = index;
+        previousRevision = frame.revision;
+        accentPhase = "";
+        lift = 0;
+        drift = 0;
+      }
+      const scene = scenes[index];
+      const hullDrift = aircraft ? (aircraft.top / screen.height - 0.68) * 2.5 : 0;
+      drift = damp(drift, hullDrift + sample.bank * 0.35, 4, dt);
+      const pose = cuePose(landmark, frame, drift);
+      const x = (pose.x * screen.width) / 100;
+      const composition = composePanel(
+        layouts[index], screen, aircraft,
+        { ...pose, x, y: (pose.y * screen.height) / 100 }, lift, dt,
+      );
+      lift = composition.lift;
+      const opacity = pose.weight * composition.visibility;
+      cues[index].paint(pose.cue);
+      scene.style.setProperty(
+        "--pose",
+        `translate3d(${x.toFixed(2)}px,${composition.y.toFixed(2)}px,0) translate(-50%,-50%) scale(${pose.scale.toFixed(4)}) rotateY(${pose.angle.toFixed(2)}deg)`,
+      );
+      scene.style.setProperty("--weight", opacity.toFixed(4));
+      const inert = !worldVisible || opacity < 0.64;
+      if (scene.inert !== inert) scene.inert = inert;
+
+      const complete = frame.entrance === 1;
+      const fits = composition.bounds.every((bounds) =>
+        bounds.left >= 0 && bounds.right <= screen.width &&
+        bounds.top >= 0 && bounds.bottom <= screen.height,
+      );
+      const mediaReady = document.fonts.status === "loaded" && images[index].every(imageReady);
+      const fullyReadable = worldVisible && frame.phase === "hold" &&
+        complete && opacity >= 0.9 && fits && mediaReady && composition.clearance > 0;
+      const readable = worldVisible && !frozen
+        ? reading.advance(delta, fullyReadable)
+        : frame.readable;
+
+      const accentReady = (frame.phase === "enter" && frame.entrance >= 0.24) ||
+        (frame.phase === "exit" && frame.exit >= 0.12);
+      if (worldVisible && accents.has(landmark.id) && accentReady && accentPhase !== frame.phase) {
+        accentPhase = frame.phase;
+        const isSeekEntrance = frame.explicitlySelected && frame.phase === "enter";
+        if (!isSeekEntrance && !muted.current && !engine.clock.navigating && !frozen)
+          audio.current?.accent(frame.phase === "exit");
       }
       const compositionTime = debug ? performance.now() - composeStart : 0;
-      previousU = u;
-      if (previousChapter !== landmarks[best].chapter) {
-        previousChapter = landmarks[best].chapter;
+      if (previousChapter !== landmark.chapter) {
+        previousChapter = landmark.chapter;
         setActiveChapter(previousChapter);
       }
-      const isArrival = u > 0.989;
+      const isArrival = landmark.arrival && complete;
       if (element.dataset.arrived !== String(isArrival)) {
         element.dataset.arrived = String(isArrival);
         setArrival(isArrival);
@@ -703,8 +686,8 @@ export default function Flight({
         audio.current?.mix(
           sample.storm,
           smooth(25, 160, Math.abs(sample.velocity)),
-          smooth(stops.normalize, stops.processed + 0.035, u),
-          smooth(0.944, 1, u),
+          smooth(stops.normalize, stops.processed + 0.035, sample.storyAir),
+          smooth(0.6, 0.998, sample.finish),
         );
         element.style.setProperty(
           "--meter",
@@ -719,7 +702,27 @@ export default function Flight({
           frameTime: delta,
           compositionTime,
           quality,
-          landmarks: diagnostic,
+          story: {
+            ...frame,
+            readable,
+            id: landmark.id,
+            chapter: landmark.chapter,
+            total: landmarks.length,
+            complete,
+            fits,
+            mediaReady,
+            fullyReadable,
+            opacity: worldVisible ? opacity : 0,
+          },
+          landmarks: [{
+            ...pose,
+            id: landmark.id,
+            y: (100 * composition.y) / screen.height,
+            opacity: worldVisible ? opacity : 0,
+            weight: opacity,
+            clearance: composition.clearance,
+            bounds: composition.bounds,
+          }],
           coverBounds,
           model: "A350",
           audio: audio.current?.state() ?? null,
@@ -734,7 +737,6 @@ export default function Flight({
           return;
         }
         world.current = engine;
-        engine.setAnchors(landmarks);
         setReady(true);
         animation = requestAnimationFrame(render);
       })
@@ -766,7 +768,7 @@ export default function Flight({
       document.removeEventListener("visibilitychange", visibility);
       canvasElement.removeEventListener("webglcontextlost", onLost);
     };
-  }, []);
+  }, [reading]);
 
   return (
     <main
@@ -867,9 +869,9 @@ export default function Flight({
                 type="range"
                 ref={rail}
                 min="0"
-                max="1000"
+                max={landmarks.length - 1}
                 defaultValue="0"
-                aria-label="Flight progress"
+                aria-label="Story progress"
                 onPointerDown={() => {
                   inputHold.current = true;
                 }}
@@ -880,13 +882,7 @@ export default function Flight({
                   inputHold.current = false;
                 }}
                 onChange={(event) => {
-                  const engine = world.current;
-                  if (engine) {
-                    engine.clock.navigate(
-                      (Number(event.target.value) / 1000) * engine.clock.length,
-                    );
-                    if (pausedRef.current) togglePause();
-                  }
+                  jump(Number(event.target.value));
                 }}
               />
             </div>
@@ -962,6 +958,7 @@ export default function Flight({
         className="v3-drawer"
         onClose={() => {
           dialogPause.current = false;
+          reading.interrupt();
           audio.current?.pause(pausedRef.current || document.hidden);
         }}
       >

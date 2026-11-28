@@ -1,6 +1,6 @@
 import data from "@/data/reference-results.json";
 import team from "@/data/team.json";
-import { checkpoints as stops, crewPositions } from "./journey";
+import { checkpoints as stops, crewPositions, readingMinimums } from "./journey";
 import {
   pythonNormalize,
   pythonValidate,
@@ -66,6 +66,7 @@ export const landmarks = [
     side,
     chapter,
     label,
+    minimum: readingMinimums[id],
   })),
   ...crew.map((person, index) => ({
     id: `crew-${index}`,
@@ -74,6 +75,7 @@ export const landmarks = [
     chapter: 9,
     label: person.display_name,
     crew: true,
+    minimum: person.roles.length > 1 ? 14 : 9,
   })),
   {
     id: "landing",
@@ -82,6 +84,7 @@ export const landmarks = [
     chapter: 10,
     label: "Arrival",
     arrival: true,
+    minimum: readingMinimums.landing,
   },
 ].map((stop) => ({ crew: false, arrival: false, ...stop }));
 export const chapters = [

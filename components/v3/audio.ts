@@ -113,6 +113,13 @@ export function createAmbience() {
         void context.suspend().catch(() => {});
       } else if (enabled) void context.resume().catch(() => {});
     },
+    restart() {
+      ended = false;
+      accents = 0;
+      lastAccent = -10;
+      cancelAccent();
+      sync();
+    },
     accent(exiting: boolean) {
       const now = context.currentTime;
       if (

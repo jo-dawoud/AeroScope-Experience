@@ -23,3 +23,26 @@ export const checkpoints = {
 } as const;
 export const crewPositions = crewStops;
 export const routePointCount = 34;
+
+// Readable seconds, after the final glyph, number or chart has settled.
+export const readingMinimums = {
+  departure: 5,
+  "q-a": 5,
+  "q-b": 5,
+  "q-c": 5,
+  "q-d": 5,
+  scale: 8,
+  audit: 7,
+  normalize: 12,
+  validate: 7,
+  processed: 11,
+  sql: 10,
+  "sql-rate": 10,
+  punctuality: 9,
+  months: 10,
+  carriers: 8,
+  cancellations: 9,
+  disruptions: 9,
+  clarity: 8,
+  landing: null,
+} satisfies Record<keyof typeof checkpoints, number | null>;

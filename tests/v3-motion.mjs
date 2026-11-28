@@ -3,8 +3,10 @@ import {
   FlightClock,
   IDLE_SPEED,
   cuePose,
-  cueWindow,
 } from "../components/v3/motion.ts";
+import { ReadingClock, ENTER_SECONDS, EXIT_SECONDS } from "../components/v3/reading-clock.ts";
+import { extendRoute } from "../components/v3/route-extension.ts";
+import { CatmullRomCurve3, Vector3 } from "three";
 
 function simulate(hz, duration, pulses = []) {
   const clock = new FlightClock(7000);
@@ -88,35 +90,66 @@ assert.ok(
   "Long seek settles before releasing to idle",
 );
 
-const waypoints = [
-  { u: 0.015, side: -1 },
-  { u: 0.055, side: 1 },
-  { u: 0.094, side: -1 },
-  { u: 0.123, side: 1, crew: true },
-  { u: 0.147, side: -1, crew: true },
-  { u: 1, side: -1, arrival: true },
-];
-for (const [i, stop] of waypoints.entries()) {
-  const window = cueWindow(waypoints, i);
-  const hold = cuePose(window, stop.u, 0);
+for (const [side, crew] of [[-1, false], [1, false], [-1, true], [1, true]]) {
+  const stop = { side, crew, arrival: false };
+  const hold = cuePose(stop, { entrance: 1, exit: 0 }, 0);
   assert.equal(hold.weight, 1);
   let previous = hold;
   for (let j = 1; j <= 100; j++) {
-    const diff = (j * window.exitAt) / 100;
-    const pose = cuePose(window, stop.u + diff, 0);
+    const phase = { entrance: 1, exit: j / 100 };
+    const pose = cuePose(stop, phase, 0);
     assert.ok(pose.weight <= previous.weight + 1e-8);
     assert.ok((pose.x - previous.x) * stop.side >= -1e-8);
     assert.ok(Math.abs(pose.x - previous.x) < 0.26);
     assert.ok(Math.abs(pose.weight - previous.weight) < 0.042);
-    assert.deepEqual(
-      pose,
-      cuePose(window, stop.u + diff, 0),
-      "Revisit restores the same pose",
-    );
+    assert.deepEqual(pose, cuePose(stop, phase, 0), "The same phase restores the same pose");
     previous = pose;
   }
-  assert.ok(stop.arrival || previous.weight < 1e-8);
+  assert.equal(previous.weight, 0);
 }
-console.log(
-  "Landmark tests passed same-side departure, smooth fade, exact revisits and seek stop.",
-);
+
+const readers = [new ReadingClock([5, 12, null]), new ReadingClock([5, 12, null])];
+const planes = [new FlightClock(50, true), new FlightClock(50, true)];
+for (let i = 0; i < 1600; i++) {
+  if (i % 10 === 0) planes[1].wheel(i < 900 ? 210 : -210);
+  planes.forEach((clock) => clock.advance(0.017));
+  readers.forEach((reader) => reader.advance(0.017, reader.phase === "hold"));
+  assert.deepEqual(readers[0].frame, readers[1].frame, "Wheel and reverse leave every narrative phase identical");
+}
+assert.notEqual(planes[0].distance, planes[1].distance);
+assert.ok(planes[0].distance > planes[0].length && readers.every((reader) => reader.index === 2 && reader.phase === "hold"));
+const reader = new ReadingClock([5, null]);
+for (let i = 0; i < 64; i++) reader.advance(1 / 60, false);
+assert.equal(reader.phase, "hold");
+assert.equal(reader.frame.readable, 0);
+reader.advance(5, true);
+assert.equal(reader.frame.readable, 0, "A single valid render begins, but does not credit, a reading interval");
+reader.advance(5, true);
+assert.equal(reader.frame.readable, 0.3, "Long gaps get only a conservative credit");
+reader.advance(0.2, false);
+reader.advance(0.2, true);
+assert.equal(reader.frame.readable, 0.3, "An obstructed interval does not count");
+reader.interrupt();
+reader.advance(0.2, true);
+assert.equal(reader.frame.readable, 0.3, "Resuming does not count hidden time");
+reader.select(1);
+assert.equal(reader.frame.readable, 0);
+assert.equal(reader.phase, "enter");
+assert.equal(reader.frame.required, null);
+assert.ok(ENTER_SECONDS >= 0.8 && EXIT_SECONDS >= 0.7);
+
+const spline = new CatmullRomCurve3([new Vector3(), new Vector3(18, 12, -280), new Vector3(-20, 35, -520)]);
+const extended = extendRoute(spline);
+for (const joint of [0, extended.length]) {
+  const left = extended.point(joint - 0.01, new Vector3());
+  const right = extended.point(joint + 0.01, new Vector3());
+  assert.ok(left.distanceTo(right) < 0.021 && left.distanceTo(right) > 0.019);
+  assert.ok(extended.tangent(joint - 0.01, left).dot(extended.tangent(joint + 0.01, right)) > 0.99999);
+}
+const reversing = new FlightClock(50, true);
+for (let i = 0; i < 160; i++) {
+  if (i % 8 === 0) reversing.wheel(-210);
+  reversing.advance(0.016);
+}
+assert.ok(reversing.distance < -50 && reversing.speed < -60, "Reverse keeps flying beyond the original start");
+console.log("Timed poses, readable intervals, restart, and tangent-matched flight continuation passed.");

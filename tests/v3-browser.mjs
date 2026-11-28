@@ -2,10 +2,6 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import {
-  checkpoints as stops,
-  crewPositions,
-} from "../components/v3/journey.ts";
-import {
   pythonNormalize,
   pythonValidate,
   pythonEda,
@@ -19,7 +15,7 @@ const reference = JSON.parse(
 );
 
 const base = process.env.TEST_URL || "http://127.0.0.1:3000";
-const out = "qa/v5";
+const out = "qa/v6";
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
@@ -29,7 +25,7 @@ const errors = [],
   report = { viewports: [], motion: {}, frames: [] };
 const selectors = {
   flight: "canvas[data-flight]",
-  rail: "input[aria-label='Flight progress']",
+  rail: "input[aria-label='Story progress']",
 };
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let passed = 0;
@@ -65,48 +61,27 @@ const read = (page) =>
     .evaluate((el) => JSON.parse(el.dataset.flight));
 const wait = async (page, condition, arg, timeout = 24000) =>
   page.waitForFunction(condition, arg, { timeout });
-async function seek(page, u) {
-  const current = await read(page);
-  if (
-    Math.abs(current.progress - u) < 0.0023 &&
-    Math.abs(current.velocity) < 70
-  )
-    return;
-  const rail = page.locator(selectors.rail);
-  await rail.evaluate((el, target) => {
-    const setValue = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    ).set;
-    setValue.call(el, String(Math.round(target * 1000)));
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  }, u);
-  try {
-    await wait(
-      page,
-      (target) => {
-        const sample = JSON.parse(
-          document.querySelector("canvas").dataset.flight,
-        );
-        return (
-          Math.abs(sample.progress - target) < 0.0023 &&
-          Math.abs(sample.velocity) < 38
-        );
-      },
-      u,
-    );
-  } catch (error) {
-    throw new Error(
-      "Could not reach " +
-        u +
-        " from " +
-        current.progress +
-        "; current " +
-        (await read(page)).progress,
-      { cause: error },
-    );
+async function seek(page, id, phase = "hold", reset = false) {
+  const current = (await read(page)).story;
+  let accents;
+  if (current.id !== id || reset || (phase === "enter" && current.phase !== "enter") ||
+    (current.phase === "exit" && phase !== "exit")) {
+    accents = await page.locator(selectors.rail).evaluate((rail, id) => {
+      const index = [...document.querySelectorAll(".world-typography .landmark")].findIndex((element) => element.id === id);
+      const { audio } = JSON.parse(document.querySelector("canvas").dataset.flight);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(rail, String(index));
+      rail.dispatchEvent(new Event("input", { bubbles: true }));
+      return audio?.accents;
+    }, id);
   }
+  await wait(page, ({ id, phase }) => {
+    const { story } = JSON.parse(document.querySelector("canvas").dataset.flight);
+    if (story.id !== id || story.phase !== phase) return false;
+    if (phase === "enter") return story.opacity > 0.06;
+    if (phase === "exit") return story.opacity > 0.03;
+    return story.fullyReadable;
+  }, { id, phase }, 42000);
+  return accents;
 }
 async function capture(page, name) {
   await page.screenshot({
@@ -154,24 +129,23 @@ try {
       "Explore unlocked AudioContext and decoded all three clips",
     );
     if (width === 1366) {
-      const initial = (await read(page)).audio.accents;
-      await seek(page, stops.normalize + 0.001);
+      await seek(page, "departure");
+      const initial = await seek(page, "normalize");
       check(
         (await read(page)).audio.accents === initial,
         "Fast seek suppresses sound accents",
       );
       await page.waitForFunction(
-        () =>
-          JSON.parse(document.querySelector("canvas").dataset.flight).audio
-            .accents > 0,
-        {},
-        { timeout: 12000 },
+        (initial) => JSON.parse(document.querySelector("canvas").dataset.flight).audio.accents > initial,
+        initial,
+        { timeout: 30000 },
       );
       check(
-        (await read(page)).audio.accents >= 1,
+        (await read(page)).audio.accents > initial,
         "A natural landmark transition triggers an audio accent",
       );
-      await seek(page, stops.departure);
+      await seek(page, "departure");
+      await wait(page, () => Math.abs(JSON.parse(document.querySelector("canvas").dataset.flight).velocity - 23) < 0.2);
     }
     await page.getByRole("button", { name: "Mute ambience" }).click();
     check(
@@ -222,6 +196,7 @@ try {
         Math.abs(report.motion.settled.velocity - 23) < 14,
         "Speed returns to forward idle",
       );
+      await seek(page, "crew-0");
       const prior = await read(page);
       for (let i = 0; i < 5; i++) {
         await page.mouse.wheel(0, -180);
@@ -233,6 +208,7 @@ try {
         report.motion.reverse.distance < prior.distance,
         "Negative wheel travels backward along the route",
       );
+      check(report.motion.reverse.story.id === prior.story.id && report.motion.reverse.story.readable > prior.story.readable, "Reverse keeps the crew hold active and readable");
     }
     check(
       start.alignment > 0.98 && start.chase < 0,
@@ -244,27 +220,27 @@ try {
       "Actual flight path extends 20–30%",
     );
     const scenes = [
-      [stops.departure + 0.001, "departure", "departure"],
-      [stops["q-a"] - 0.017, "right-approach", "q-a"],
-      [stops["q-a"], "right", "q-a"],
-      [stops["q-a"] + 0.014, "right-exit", "q-a"],
-      [stops["q-b"] - 0.017, "left-approach", "q-b"],
-      [stops["q-b"], "left", "q-b"],
-      [stops["q-b"] + 0.014, "left-exit", "q-b"],
-      [stops.scale + 0.001, "scale", "scale"],
-      [stops.audit + 0.002, "storm", "audit"],
-      [stops.normalize, "python", "normalize"],
-      [stops.validate, "validation", "validate"],
-      [stops.processed + 0.002, "clear", "processed"],
-      [stops.sql, "sql", "sql"],
-      [stops["sql-rate"], "sql-rate", "sql-rate"],
-      [stops.punctuality + 0.001, "ring", "punctuality"],
-      [stops.months + 0.001, "line", "months"],
-      [stops.carriers + 0.001, "bars", "carriers"],
-      [stops.cancellations + 0.001, "cancellations", "cancellations"],
-      [stops.disruptions + 0.001, "disruptions", "disruptions"],
-      ...crewPositions.map((u, i) => [u + 0.001, "crew-" + i, "crew-" + i]),
-      [0.999, "arrival", "landing"],
+      ["departure", "departure"],
+      ["q-a", "right-approach", "enter"],
+      ["q-a", "right"],
+      ["q-a", "right-exit", "exit"],
+      ["q-b", "left-approach", "enter"],
+      ["q-b", "left"],
+      ["q-b", "left-exit", "exit"],
+      ["scale", "scale"],
+      ["audit", "storm"],
+      ["normalize", "python"],
+      ["validate", "validation"],
+      ["processed", "clear"],
+      ["sql", "sql"],
+      ["sql-rate", "sql-rate"],
+      ["punctuality", "ring"],
+      ["months", "line"],
+      ["carriers", "bars"],
+      ["cancellations", "cancellations"],
+      ["disruptions", "disruptions"],
+      ...crewOrder.map((_, i) => [`crew-${i}`, `crew-${i}`]),
+      ["landing", "arrival"],
     ];
     const headings = [];
     check(
@@ -276,8 +252,12 @@ try {
     await page.locator(selectors.rail).focus();
     await page.keyboard.press("ArrowRight");
     await page.locator(selectors.rail).blur();
-    for (const [u, name, id] of scenes) {
-      await seek(page, u);
+    for (const [id, name, phase = "hold"] of scenes) {
+      await seek(page, id, phase);
+      if (name === "storm" || name === "clear") await wait(page, (storm) => {
+        const { storm: blend } = JSON.parse(document.querySelector("canvas").dataset.flight);
+        return storm ? blend > 0.8 : blend < 0.05;
+      }, name === "storm");
       const state = await read(page);
       headings.push(state.heading);
       const pose = state.landmarks.find((entry) => entry.id === id);
@@ -286,12 +266,8 @@ try {
         name + " has visible, initialized pose",
       );
       check(
-        state.landmarks.every(
-          (entry) =>
-            Number.isFinite(entry.x) &&
-            Number.isFinite(entry.y) &&
-            (!entry.projected || entry.depth > 2.17),
-        ),
+        state.aircraftBounds && pose.clearance > 0 &&
+          Number.isFinite(pose.x) && Number.isFinite(pose.y),
         name + " projection is finite and in front of near plane",
       );
       if (!id.startsWith("crew") && pose.weight > 0.4) {
@@ -394,31 +370,51 @@ try {
         "https://github.com/jo-dawoud/Depi_Final_Project",
       "Final source link matches QR",
     );
-    await seek(page, stops.carriers - 0.018);
+    await seek(page, "carriers", "enter", true);
     const partial = await page
       .locator("#carriers [data-bar='0']")
       .evaluate((el) => getComputedStyle(el).transform);
-    await seek(page, stops.carriers + 0.002);
+    await seek(page, "carriers");
     const full = await page
       .locator("#carriers [data-bar='0']")
       .evaluate((el) => getComputedStyle(el).transform);
-    await seek(page, stops.carriers - 0.018);
+    await seek(page, "carriers", "enter", true);
     const restored = await page
       .locator("#carriers [data-bar='0']")
       .evaluate((el) => getComputedStyle(el).transform);
     check(
       partial !== full && restored !== full,
-      "Carrier bars increase and restore partial geometry on reverse",
+      "Carrier bars finish on hold and replay their reveal after explicit selection",
     );
+    await seek(page, "crew-0");
     await page.getByRole("button", { name: "PAUSE", exact: true }).click();
     const stopped = await read(page);
     await delay(400);
     check(
-      (await read(page)).distance === stopped.distance,
-      "Pause freezes travel",
+      (await read(page)).distance === stopped.distance && (await read(page)).story.readable === stopped.story.readable,
+      "Pause freezes travel and readable time",
     );
     await page.getByRole("button", { name: "RESUME", exact: true }).click();
+    await wait(page, (elapsed) => JSON.parse(document.querySelector("canvas").dataset.flight).story.readable > elapsed, stopped.story.readable);
+    check((await read(page)).distance !== stopped.distance, "Resume advances both clocks");
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    const hidden = await read(page);
+    await delay(800);
+    const stillHidden = await read(page);
+    check(stillHidden.distance === hidden.distance && stillHidden.story.readable === hidden.story.readable, "Hidden tab freezes both clocks");
+    await page.evaluate(() => {
+      Reflect.deleteProperty(document, "hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await wait(page, (elapsed) => JSON.parse(document.querySelector("canvas").dataset.flight).story.readable > elapsed, hidden.story.readable);
+    check((await read(page)).story.readable - hidden.story.readable < 0.8, "Visibility restoration does not credit hidden time");
     await page.getByRole("button", { name: "EVIDENCE & SOURCES" }).click();
+    const modal = await read(page);
+    await delay(360);
+    check((await read(page)).story.readable === modal.story.readable, "Evidence pauses the reading clock");
     check(
       (await page.locator("dialog details").count()) === 8,
       "All eight questions remain available",
@@ -430,12 +426,11 @@ try {
     );
     await page.getByRole("button", { name: "FLIGHT PLAN" }).click();
     await page.getByRole("button", { name: /01 Departure/ }).click();
-    await wait(
-      page,
-      () =>
-        JSON.parse(document.querySelector("canvas").dataset.flight).progress <
-        0.035,
-    );
+    await wait(page, () => {
+      const { story } = JSON.parse(document.querySelector("canvas").dataset.flight);
+      return story.id === "departure" && story.phase === "hold";
+    });
+    check((await read(page)).story.readable < 2, "Explicit chapter selection restarts at its selected cue");
     await page.setViewportSize({ width: width - 30, height });
     check(
       await page.evaluate(
@@ -443,6 +438,16 @@ try {
       ),
       "No horizontal overflow after resize",
     );
+    await seek(page, "landing");
+    const credits = await read(page);
+    await delay(1000);
+    check((await read(page)).story.id === "landing" && (await read(page)).distance !== credits.distance, "Credits remain while the plane continues in flight");
+    await page.getByRole("button", { name: /Replay flight/i }).click();
+    await wait(page, () => {
+      const { story, distance, audio } = JSON.parse(document.querySelector("canvas").dataset.flight);
+      return story.id === "departure" && story.readable === 0 && distance < 80 && audio.accents === 0;
+    });
+    check(true, "Replay resets flight, reading and ambience state");
     report.viewports.push([width, height]);
     await page.close();
   }

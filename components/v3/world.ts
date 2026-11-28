@@ -4,11 +4,8 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { ConvexHull } from "three/addons/math/ConvexHull.js";
 import { FlightClock, clamp, damp, smooth } from "./motion";
 import type { ScreenRect } from "./composition";
-import {
-  checkpoints as stops,
-  crewPositions,
-  routePointCount,
-} from "./journey";
+import { checkpoints as stops, routePointCount } from "./journey";
+import { extendRoute } from "./route-extension";
 
 const up = new T.Vector3(0, 1, 0);
 const glbNose = new T.Vector3(1, 0, 0);
@@ -50,13 +47,16 @@ void main(){
 }`;
 
 type Cloud = { sprite: T.Sprite; u: number };
-type Anchor = { position: T.Vector3; u: number; side: number };
+type Atmosphere = { u: number; side: number; crew: boolean; arrival: boolean };
 export type FlightSample = {
   distance: number;
   length: number;
   progress: number;
   velocity: number;
   storm: number;
+  storyAir: number;
+  finish: number;
+  bank: number;
   alignment: number;
   chase: number;
   heading: number;
@@ -184,7 +184,8 @@ export async function createWorld(
   );
   route.arcLengthDivisions = 9000;
   route.updateArcLengths();
-  const clock = new FlightClock(route.getLength());
+  const flightPath = extendRoute(route);
+  const clock = new FlightClock(flightPath.length, true);
   const camera = new T.PerspectiveCamera(42, 1, 0.17, 1040);
   const viewFocus = new T.Vector3(),
     chasePosition = new T.Vector3();
@@ -295,6 +296,39 @@ export async function createWorld(
   clouds.sort((a, b) => a.u - b.u);
   const visible = new Set<Cloud>();
   const nextVisible = new Set<Cloud>();
+  const extensionClouds = Array.from({ length: 56 }, (_, index) => {
+    const sprite = new T.Sprite(materials[index % materials.length]);
+    sprite.visible = false;
+    scene.add(sprite);
+    return { sprite, band: Infinity, outside: false };
+  });
+  const cloudPoint = new T.Vector3(), cloudHeading = new T.Vector3();
+  function refreshExtension(distance: number) {
+    const spacing = 23;
+    const start = Math.floor((distance - 350) / spacing);
+    for (let k = 0; k < extensionClouds.length; k++) {
+      const band = start + k;
+      const slot = ((band % extensionClouds.length) + extensionClouds.length) % extensionClouds.length;
+      const entry = extensionClouds[slot];
+      if (entry.band === band) continue;
+      entry.band = band;
+      const station = band * spacing;
+      entry.outside = station < 0 || station > clock.length * 1.08;
+      if (!entry.outside) continue;
+      const hash = (salt: number) => (Math.imul(band ^ salt, 1597334677) >>> 0) / 4294967296;
+      flightPath.point(station, cloudPoint);
+      flightPath.tangent(station, cloudHeading);
+      pathRight.crossVectors(cloudHeading, up).normalize();
+      const side = band % 2 === 0 ? 1 : -1;
+      const bank = band % 4 === 0;
+      const upper = band % 9 === 0;
+      const width = (bank ? 47 : 78) + 78 * hash(14839);
+      entry.sprite.position.copy(cloudPoint)
+        .addScaledVector(pathRight, side * ((bank ? 12 : 38) + 102 * hash(6943)));
+      entry.sprite.position.y += upper ? 30 + 45 * hash(5781) : -9 - 49 * hash(3847);
+      entry.sprite.scale.set(width, width * (0.7 + 0.19 * hash(911)), 1);
+    }
+  }
   const streakData = new Float32Array(36 * 6);
   const streakGeo = new T.BufferGeometry().setAttribute(
     "position",
@@ -337,58 +371,7 @@ export async function createWorld(
     }),
   );
   scene.add(field);
-  const anchors: Anchor[] = [];
-  const anchorPoint = new T.Vector3(),
-    anchorRight = new T.Vector3();
-  function setAnchors(sections: { u: number; side: number }[]) {
-    anchors.length = 0;
-    for (const section of sections) {
-      const u = clamp(section.u + 0.02, 0, 1);
-      route.getPointAt(u, anchorPoint);
-      anchorRight.crossVectors(route.getTangentAt(u), up).normalize();
-      anchors.push({
-        ...section,
-        position: anchorPoint
-          .clone()
-          .addScaledVector(anchorRight, section.side * 24)
-          .addScaledVector(up, 7),
-      });
-    }
-  }
-  function project(index: number) {
-    const worldAnchor = anchors[index].position;
-    const depth = -projection
-      .copy(worldAnchor)
-      .applyMatrix4(camera.matrixWorldInverse).z;
-    if (
-      !Number.isFinite(depth) ||
-      depth <= camera.near + 2 ||
-      depth >= camera.far
-    ) {
-      return { depth, y: 0, projected: false };
-    }
-    projection.applyMatrix4(camera.projectionMatrix);
-    const valid =
-      Number.isFinite(projection.x) &&
-      Number.isFinite(projection.y) &&
-      Math.abs(projection.x) < 3 &&
-      Math.abs(projection.y) < 3;
-    // Ease the influence to zero before an anchor reaches the near plane or frame edge.
-    const influence = valid
-      ? smooth(4, 32, depth) *
-        (1 -
-          smooth(
-            1,
-            3,
-            Math.max(Math.abs(projection.x), Math.abs(projection.y)),
-          ))
-      : 0;
-    return {
-      depth,
-      y: valid ? clamp(projection.y, -1, 1) * influence : 0,
-      projected: valid,
-    };
-  }
+  const fieldCenter = route.getPointAt((stops.scale + stops.processed) / 2);
 
   function projectAircraft(): ScreenRect | null {
     modelView.multiplyMatrices(camera.matrixWorldInverse, bankFrame.matrixWorld);
@@ -416,37 +399,36 @@ export async function createWorld(
     currentRail = 0,
     elapsed = 0,
     entrance = 0,
+    storyAir = 0,
+    crew = 0,
+    finish = 0,
     initialized = false;
-  let frameDt = 0;
-  let running = true;
   function draw(
     dt: number,
     live: boolean,
-    inspectionAngle?: number,
-    keepCoverFraming = false,
+    keepCoverFraming: boolean,
+    story: Atmosphere,
   ): FlightSample {
-    frameDt = dt;
-    if (live && running) {
+    if (live) {
       const steps = Math.max(1, Math.ceil(dt / 0.03));
       for (let i = 0; i < steps; i++) clock.advance(dt / steps);
+      elapsed += dt;
     }
-    if (live && running) elapsed += dt;
     entrance = damp(entrance, live && !keepCoverFraming ? 1 : 0, 1.7, dt);
     const u = clock.distance / clock.length;
-    route.getPointAt(u, p);
-    route.getTangentAt(clamp(u, 0.0001, 0.9999), tangent);
-    route.getTangentAt(clamp(u + 0.006, 0.0001, 0.9999), later);
+    flightPath.point(clock.distance, p);
+    flightPath.tangent(clock.distance, tangent);
+    flightPath.tangent(clock.distance + clock.length * 0.006, later);
     right.crossVectors(tangent, up).normalize();
+    storyAir = damp(storyAir, story.u, 2.7, dt);
+    crew = damp(crew, story.crew ? 1 : 0, 2.6, dt);
+    finish = damp(finish, story.arrival ? 1 : 0, 1.6, dt);
     const storm =
-      smooth(stops.scale + 0.016, stops.audit + 0.006, u) *
-      (1 - smooth(stops.normalize - 0.006, stops.processed - 0.008, u));
+      smooth(stops.scale + 0.016, stops.audit + 0.006, storyAir) *
+      (1 - smooth(stops.normalize - 0.006, stops.processed - 0.008, storyAir));
     const clearAir =
-      smooth(stops.validate, stops.processed, u) *
-      (1 - smooth(stops.carriers, stops.clarity, u));
-    const finish = smooth(0.92, 0.985, u);
-    const crew =
-      smooth(crewPositions[0] - 0.024, crewPositions[0] - 0.003, u) *
-      (1 - smooth(crewPositions.at(-1)! + 0.008, 0.971, u));
+      smooth(stops.validate, stops.processed, storyAir) *
+      (1 - smooth(stops.carriers, stops.clarity, storyAir));
     const targetBank = clamp(
       -later.dot(right) * 9 * (0.65 + Math.abs(clock.speed) / 230),
       -0.54,
@@ -461,12 +443,8 @@ export async function createWorld(
     bankFrame.position.y = 0.2 * Math.sin(elapsed * 1.65);
     fit.getWorldQuaternion(craftWorld);
     front.copy(glbNose).applyQuaternion(craftWorld);
-    let rail = 0;
-    for (const a of anchors) {
-      rail += a.side * Math.exp(-Math.pow((u - a.u) / 0.018, 2));
-    }
-    currentRail = damp(currentRail, clamp(rail, -1, 1), 3, dt);
-    const close = keepCoverFraming ? 1 : 1 - smooth(0, 0.085, u);
+    currentRail = damp(currentRail, story.side * 0.88, 2.4, dt);
+    const close = keepCoverFraming ? 1 : 1 - smooth(0, 0.085, Math.abs(u));
     const reverseSpeed = Math.max(0, -clock.speed);
     // In reverse, camera damping brings the aircraft closer to the lens. Lead
     // the chase position backward by its damping lag to keep the whole jet in view.
@@ -502,15 +480,7 @@ export async function createWorld(
         .addScaledVector(up, 2);
       target.lerp(coverFocus, (1 - entrance) * close);
     }
-    if (inspectionAngle !== undefined) {
-      chasePosition
-        .copy(p)
-        .addScaledVector(tangent, -44 * Math.cos(inspectionAngle))
-        .addScaledVector(right, 44 * Math.sin(inspectionAngle));
-      chasePosition.y += 13;
-      target.copy(p);
-    }
-    if (!initialized || inspectionAngle !== undefined) {
+    if (!initialized) {
       camera.position.copy(chasePosition);
       viewFocus.copy(target);
       initialized = true;
@@ -559,12 +529,21 @@ export async function createWorld(
     visible.clear();
     for (const entry of nextVisible) visible.add(entry);
     visibleClouds = visible.size;
+    refreshExtension(clock.distance);
+    for (const { sprite, outside } of extensionClouds) {
+      const d2 = sprite.position.distanceToSquared(camera.position);
+      sprite.visible = outside && live && d2 < 640 * 640;
+      if (!sprite.visible) continue;
+      visibleClouds++;
+      if (d2 < 2304) coverOcclusion = Math.max(coverOcclusion, (1 - smooth(10, 48, Math.sqrt(d2))) * 0.78);
+    }
     for (const material of materials) material.opacity = 1 - clearAir * 0.42;
     field.material.opacity =
-      smooth(stops.scale - 0.046, stops.scale - 0.01, u) *
-      (1 - smooth(stops.validate, stops.processed, u)) *
+      smooth(stops.scale - 0.046, stops.scale - 0.01, storyAir) *
+      (1 - smooth(stops.validate, stops.processed, storyAir)) *
       0.83;
     field.visible = field.material.opacity > 0.005;
+    if (field.visible) field.position.copy(p).sub(fieldCenter).addScaledVector(tangent, 160);
     const boost = smooth(42, 155, Math.abs(clock.speed));
     streakMat.opacity = boost * 0.23;
     streaks.visible = boost > 0.01 && entrance > 0.8;
@@ -591,6 +570,9 @@ export async function createWorld(
       progress: u,
       velocity: clock.speed,
       storm,
+      storyAir,
+      finish,
+      bank: lastRoll,
       alignment: front.dot(tangent),
       chase: cameraOffset.copy(camera.position).sub(p).dot(tangent),
       heading: tangent.x,
@@ -598,7 +580,7 @@ export async function createWorld(
       camera: camera.position.toArray(),
       tangent: tangent.toArray(),
       modelForward: front.toArray(),
-      dt: frameDt,
+      dt,
       visibleClouds,
       coverOcclusion,
       aircraftBounds: projectAircraft(),
@@ -648,13 +630,14 @@ export async function createWorld(
     resize,
     quality,
     dispose,
-    setAnchors,
-    project,
-    pause: (value: boolean) => {
-      running = !value;
-    },
     resetCamera: () => {
       initialized = false;
+      elapsed = 0;
+      lastRoll = 0;
+      currentRail = 0;
+      storyAir = 0;
+      crew = 0;
+      finish = 0;
     },
   };
 }

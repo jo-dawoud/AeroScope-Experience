@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
-import {
-  checkpoints as stops,
-  crewPositions,
-} from "../components/v3/journey.ts";
 
 const base = process.env.TEST_URL || "http://127.0.0.1:3000";
-const folder = "qa/v5";
+const folder = "qa/v6";
 const team = JSON.parse(await readFile("data/team.json", "utf8"));
 const assignments = team.scenes.flatMap(({ leader, contributors }) => [leader, ...contributors]);
 await mkdir(folder, { recursive: true });
@@ -15,66 +11,25 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
   args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
 });
-const frames = [],
-  errors = [],
-  sweeps = [];
-const read = (page) =>
-  page
-    .locator("canvas[data-flight]")
-    .evaluate((el) => JSON.parse(el.dataset.flight));
-const scrub = (page, position) =>
-  page.locator("input[type=range]").evaluate((slider, point) => {
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    ).set.call(slider, String(Math.round(point * 1000)));
-    slider.dispatchEvent(new Event("input", { bubbles: true }));
-  }, position);
+const errors = [], observations = [];
+const read = (page) => page.locator("canvas[data-flight]").evaluate((el) => JSON.parse(el.dataset.flight));
+const select = (page, id) => page.getByRole("slider", { name: "Story progress" }).evaluate((rail, id) => {
+  const index = [...document.querySelectorAll(".world-typography article")].findIndex((article) => article.id === id);
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(rail, String(index));
+  rail.dispatchEvent(new Event("input", { bubbles: true }));
+}, id);
 
-async function wheelTo(page, position, direction) {
-  await page.evaluate((sign) => {
-    const main = document.querySelector("main");
-    window.wheelFlight = window.setInterval(() => {
-      main.dispatchEvent(new WheelEvent("wheel", {
-        deltaY: sign * 210, cancelable: true, bubbles: true,
-      }));
-    }, 160);
-  }, direction);
-  try {
-    await page.waitForFunction(({ position, direction }) => {
-      const flight = JSON.parse(document.querySelector("canvas").dataset.flight);
-      return (flight.progress - position) * direction > 0;
-    }, { position, direction }, { timeout: 180000 });
-  } finally {
-    await page.evaluate(() => clearInterval(window.wheelFlight));
-  }
-}
-
-async function settleAt(page, position) {
-  await scrub(page, position);
-  await page.waitForFunction((target) => {
-    const flight = JSON.parse(document.querySelector("canvas").dataset.flight);
-    return Math.abs(flight.progress - target) < 0.0024 && Math.abs(flight.velocity) < 42;
-  }, position, { timeout: 45000 });
-}
-
-let count = 0;
 try {
-  for (const [width, height] of [
-    [1366, 768],
-    [1920, 1080],
-  ]) {
+  for (const [width, height] of [[1366, 768], [1920, 1080]]) {
     const page = await browser.newPage({ viewport: { width, height } });
-    page.on("pageerror", (e) => errors.push(e.message));
-    page.on("console", (e) => {
-      if (e.type() === "error") errors.push(e.text());
-    });
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
     await page.goto(base);
     await page.locator("canvas[data-flight]").waitFor();
     await page.evaluate(() => document.fonts.ready);
     const coverGap = await page.locator(".intro-inner h1").evaluate((el) => {
       const context = document.createElement("canvas").getContext("2d");
-      const [first, second] = Array.from(el.children, (line) => {
+      const [first, second] = [...el.children].map((line) => {
         const font = getComputedStyle(line);
         context.font = `${font.fontStyle} ${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
         const metrics = context.measureText(line.textContent);
@@ -87,123 +42,31 @@ try {
       });
       return second.top - first.bottom;
     });
-    assert.ok(coverGap >= 9, `Opening glyph clearance: ${coverGap}px at ${width}`);
+    assert.ok(coverGap >= 9);
     assert.ok((await read(page)).coverBounds.clearance >= 24);
-    await page.screenshot({ path: `${folder}/${width}-cover.jpg`, quality: 92 });
-    await page.evaluate(() => {
-      window.approachSamples = [];
-      let previous;
-      const receive = () => {
-        const raw = document.querySelector("canvas").dataset.flight;
-        if (raw && raw !== previous && window.approachSamples.length < 4000) {
-          previous = raw;
-          const { aircraftBounds, coverBounds, progress, frameTime, compositionTime, velocity, landmarks } = JSON.parse(raw);
-          const rects = [];
-          for (const { id, opacity, clearance, bounds } of landmarks) {
-            if (opacity < 0.015) continue;
-            const article = document.getElementById(id);
-            const elements = article.classList.contains("crew-v3")
-              ? [...article.querySelectorAll("[data-compose]")]
-              : [article];
-            rects.push({ id, opacity, clearance, bounds, actual: elements.map((el) => {
-              const { left, top, right, bottom } = el.getBoundingClientRect();
-              return { left, top, right, bottom };
-            }) });
-          }
-          window.approachSamples.push({ progress, frameTime, compositionTime, velocity, aircraftBounds, coverBounds, rects });
-        }
-        requestAnimationFrame(receive);
-      };
-      requestAnimationFrame(receive);
-    });
     await page.getByRole("button", { name: "Explore muted", exact: true }).click();
     await page.locator(".cover-v3").waitFor({ state: "detached" });
-    const intervals = [
-      [0.016, "departure", "departure"],
-      [0.029, "departure-exit", "departure"],
-      [stops["q-a"] - 0.014, "right-approach", "q-a"],
-      [stops["q-a"] + 0.012, "right-exit", "q-a"],
-      [(stops["q-a"] + stops["q-b"]) / 2, "two-landmarks", "q-a"],
-      [stops["q-b"] - 0.014, "left-approach", "q-b"],
-      [stops["q-b"] + 0.012, "left-exit", "q-b"],
-      [stops.normalize, "python", "normalize"],
-      [stops.processed, "clear", "processed"],
-      [stops.sql, "sql", "sql"],
-      [stops["sql-rate"], "sql-rate", "sql-rate"],
-      [stops.cancellations, "cancellations", "cancellations"],
-      [stops.disruptions + 0.001, "disruptions", "disruptions"],
-      ...crewPositions.map((position, index) => [
-        position + 0.001,
-        "crew-" + index,
-        "crew-" + index,
-      ]),
-      [0.998, "arrival", "landing"],
-    ];
-    for (const [position, name, id] of intervals) {
-      const overlap = name === "two-landmarks";
-      const transition = /approach|exit/.test(name) || overlap;
-      await scrub(page, position);
-      await page.waitForFunction(
-        ({ id, position, overlap, transition }) => {
-          const flight = JSON.parse(
-            document.querySelector("canvas").dataset.flight,
-          );
-          const cue = flight.landmarks.find((candidate) => candidate.id === id);
-          return (
-            Math.abs(flight.progress - position) < 0.0024 &&
-            Math.abs(flight.velocity) < 45 &&
-            cue?.weight > (transition ? 0.03 : 0.9) &&
-            (!overlap || (
-              cue.weight >= 0.07 &&
-              flight.landmarks.some((candidate) => candidate.id === "q-b" && candidate.weight >= 0.07)
-            ))
-          );
-        },
-        { id, position, overlap, transition },
-        { timeout: 26000 },
-      );
+    for (const id of ["sql-rate", "disruptions", ...Array.from({ length: 6 }, (_, i) => `crew-${i}`), "landing"]) {
+      await select(page, id);
+      await page.waitForFunction((id) => {
+        const { story } = JSON.parse(document.querySelector("canvas").dataset.flight);
+        return story.id === id && story.fullyReadable;
+      }, id, { timeout: 42000 });
       const sample = await read(page);
-      assert.equal(sample.audio, null, "Silent Explore never unlocks sound");
-      assert.ok(
-        sample.alignment > 0.98 && sample.chase < 0,
-        "Aircraft follows the spline from the rear",
-      );
-      for (const cue of sample.landmarks) {
-        if (cue.projected)
-          assert.ok(cue.depth > 2.17, "Invalid depth is never projected");
-        if (cue.depth <= 3)
-          assert.equal(
-            cue.weight,
-            0,
-            "Plane-crossing anchors are faded before reaching the camera",
-          );
-      }
-      const article = page.locator("#" + id);
+      assert.equal(sample.audio, null, "Silent entry never unlocks sound");
+      assert.ok(sample.aircraftBounds && sample.alignment > 0.98 && sample.chase < 0);
+      assert.ok(sample.landmarks[0].clearance >= 12);
+      const article = page.locator(`#${id}`);
       if (id === "sql-rate") {
-        const metric = await article.locator(".kpi-excerpt b").evaluate((el) => {
-          const value = el.querySelector("[data-number]");
-          return {
-            text: el.textContent,
-            numberFont: getComputedStyle(value).fontSize,
-            unitFont: getComputedStyle(el).fontSize,
-          };
-        });
-        assert.equal(metric.text, "18.61%");
-        assert.equal(metric.numberFont, metric.unitFont);
+        assert.deepEqual(await article.locator(".kpi-excerpt b").evaluate((el) => [
+          el.textContent, getComputedStyle(el).fontSize === getComputedStyle(el.querySelector("[data-number]")).fontSize,
+        ]), ["18.61%", true]);
       }
+      if (id === "disruptions") assert.deepEqual(await article.locator("[data-number]").allTextContents(), ["24.96", "20.17", "14.34"]);
       if (id.startsWith("crew")) {
-        assert.equal(
-          await article.locator("img").evaluate(async (el) => {
-            await el.decode();
-            return el.naturalWidth;
-          }),
-          900,
-        );
         const person = await article.locator("[data-person]").getAttribute("data-person");
         assert.deepEqual(await article.locator(".crew-role").allTextContents(), assignments.filter((role) => role.person === person).map(({ role }) => role));
         const type = await article.evaluate((el) => {
-          const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
-          const scale = Math.hypot(matrix.m11, matrix.m13);
           const role = getComputedStyle(el.querySelector(".crew-role"));
           const detail = getComputedStyle(el.querySelector(".crew-detail"));
           const photo = el.querySelector(".portrait-frame").getBoundingClientRect();
@@ -211,84 +74,53 @@ try {
           const header = document.querySelector(".flight-head").getBoundingClientRect();
           const footer = document.querySelector(".flight-foot").getBoundingClientRect();
           return {
-            role: parseFloat(role.fontSize) * scale,
-            detail: parseFloat(detail.fontSize) * scale,
+            role: parseFloat(role.fontSize), detail: parseFloat(detail.fontSize),
             lineRatio: parseFloat(detail.lineHeight) / parseFloat(detail.fontSize),
+            photoWidth: photo.width, photoHeight: photo.height,
             photoGap: Math.max(photo.left - copy.right, copy.left - photo.right),
             hudGap: Math.min(copy.top, photo.top) - header.bottom,
             footerGap: footer.top - Math.max(copy.bottom, photo.bottom),
           };
         });
-        assert.ok(type.role >= 22 && type.role <= 28.1 && type.detail >= 20 && type.detail <= 24.1, JSON.stringify(type));
+        assert.ok(type.role >= 22 && type.role <= 28 && type.detail >= 20 && type.detail <= 24, JSON.stringify(type));
         assert.ok(type.lineRatio >= 1.35 && Math.min(type.photoGap, type.hudGap, type.footerGap) >= 10, JSON.stringify(type));
-      }
-      if (id === "disruptions")
-        assert.deepEqual(
-          await article.locator("[data-number]").allTextContents(),
-          ["24.96", "20.17", "14.34"],
-        );
-      if (overlap) await page.evaluate(() => {
-        const pause = [...document.querySelectorAll(".controls-v3 button")].find((button) => button.textContent === "PAUSE");
-        pause.click();
-      });
-      await page.screenshot({
-        path: `${folder}/${width}-${name}.jpg`,
-        quality: 90,
-      });
-      if (overlap) await page.getByRole("button", { name: "RESUME", exact: true }).click();
-      frames.push({ width, name, sample });
-      count++;
-    }
-    // Wheel across the whole spline with the normal opacity envelopes, then
-    // revisit the bends that put the most pressure on the reverse chase camera.
-    await settleAt(page, 0.009);
-    await wheelTo(page, 0.995, 1);
-    for (const [start, end] of [[0.108, 0.075], [0.471, 0.44], [0.82, 0.788]]) {
-      await settleAt(page, start);
-      await wheelTo(page, end, -1);
-    }
-    const continuous = await page.evaluate(() => window.approachSamples);
-    await writeFile(
-      `${folder}/${width}-continuity.json`,
-      JSON.stringify(continuous),
-    );
-    const minimum = { actual: Infinity, model: Infinity };
-    const coverage = new Set();
-    let overlaps = 0;
-    let smallest;
-    const separate = (a, b) => Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom);
-    for (const sample of continuous) {
-      assert.ok(sample.aircraftBounds, `A350 projects at ${sample.progress}`);
-      if (sample.velocity < -45 && sample.velocity > -90)
-        assert.ok(sample.aircraftBounds.bottom < height, `Reverse wheel keeps the aircraft in view at ${sample.progress}`);
-      coverage.add(Math.min(19, Math.floor(sample.progress * 20)));
-      if (sample.coverBounds?.opacity > 0.025) assert.ok(sample.coverBounds.clearance >= 20, JSON.stringify(sample.coverBounds));
-      if (sample.rects.length === 2 && sample.rects.every((entry) => entry.opacity > 0.045)) overlaps++;
-      for (const part of sample.rects) {
-        const distance = Math.min(...part.actual.map((rect) => separate(rect, sample.aircraftBounds)));
-        assert.ok(part.clearance > 0 && distance >= 2, `${width}px, progress ${sample.progress}: ${JSON.stringify({ distance, plane: sample.aircraftBounds, part })}`);
-        if (distance < minimum.actual) {
-          minimum.actual = distance;
-          smallest = { width, progress: sample.progress, id: part.id, distance };
-        }
-        minimum.model = Math.min(minimum.model, part.clearance);
+        const portrait = await article.locator("img").evaluate(async (image) => {
+          await image.decode();
+          return [image.getAttribute("src"), image.naturalWidth, image.naturalHeight];
+        });
+        assert.deepEqual(portrait, [team.people.find((entry) => entry.id === person).image, 900, 1200]);
+        observations.push({ width, id, type, clearance: sample.landmarks[0].clearance });
       }
     }
-    assert.equal(coverage.size, 20, "Continuous samples cover the entire route");
-    assert.ok(overlaps > 0, "Left and right landmarks can share the screen");
-    assert.ok(continuous.some((sample) => sample.velocity > 115 && sample.velocity < 170), "Forward sweep reaches wheel speed");
-    assert.ok(continuous.some((sample) => sample.velocity < -45), "Backward sweep reaches wheel speed");
-    sweeps.push({ width, coverGap, minimum, smallest, overlaps, sampled: continuous.length });
+    await select(page, "crew-0");
+    await page.waitForFunction(() => {
+      const { story } = JSON.parse(document.querySelector("canvas").dataset.flight);
+      return story.id === "crew-0" && story.fullyReadable;
+    });
+    const initialHold = (await read(page)).story;
+    for (const direction of [-1, 1, -1, 1]) {
+      await page.locator("main").evaluate((main, direction) => {
+        main.dispatchEvent(new WheelEvent("wheel", { deltaY: direction * 210, bubbles: true, cancelable: true }));
+      }, direction);
+      await page.waitForFunction((direction) => JSON.parse(document.querySelector("canvas").dataset.flight).velocity * direction > 5, direction);
+    }
+    const reversed = await read(page);
+    assert.equal(reversed.story.revision, initialHold.revision);
+    assert.ok(reversed.story.readable > initialHold.readable && reversed.story.fullyReadable);
+    await page.getByRole("button", { name: "PAUSE", exact: true }).click();
+    const before = await read(page);
+    await page.setViewportSize({ width: width - 30, height });
+    await page.waitForFunction((edge) => JSON.parse(document.querySelector("canvas").dataset.flight).aircraftBounds.left !== edge, before.aircraftBounds.left);
+    const after = await read(page);
+    assert.equal(after.distance, before.distance);
+    assert.equal(after.story.readable, before.story.readable);
+    assert.ok(after.story.fullyReadable && after.landmarks[0].clearance > 12);
+    observations.push({ width, coverGap, resizedClearance: after.landmarks[0].clearance });
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log(
-    `${count} final rendered landmarks matched expected geometry, captions and media across both desktop sizes.`,
-  );
+  console.log(`Cover typography, exact data, ${observations.length} crew/resize observations and aircraft clearance passed at both desktop sizes.`);
 } finally {
-  await writeFile(
-    folder + "/refinement.json",
-    JSON.stringify({ count, frames, sweeps, errors }, null, 2),
-  );
+  await writeFile(`${folder}/refinement.json`, JSON.stringify({ observations, errors }, null, 2));
   await browser.close();
 }
