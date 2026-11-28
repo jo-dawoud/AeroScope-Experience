@@ -22,6 +22,6 @@ npm run build
 npm run test:motion
 ```
 
-Build once with `NEXT_PUBLIC_FLIGHT_DIAGNOSTICS=1 npm run build` and start that build before running `npm test` and `node tests/v4-refinement.mjs`. The browser tests use `TEST_URL` (defaults to `http://127.0.0.1:3000`) and `CHROMIUM_PATH` (defaults to `/usr/bin/chromium`). Local captures and frame samples are saved under `qa/v5/`. The continuous geometry pass compares the projected aircraft with actual DOM rectangles while flying the route in reverse. The production build omits diagnostic telemetry.
+Build once with `NEXT_PUBLIC_FLIGHT_DIAGNOSTICS=1 npm run build` and start that build before running `npm test` and `node tests/v4-refinement.mjs`. The browser tests use `TEST_URL` (defaults to `http://127.0.0.1:3000`) and `CHROMIUM_PATH` (defaults to `/usr/bin/chromium`). Local captures and frame samples are saved under `qa/v5/`. The continuous geometry pass compares the projected aircraft with actual DOM rectangles through the full route, including sustained reverse checks around three bends. The production build omits diagnostic telemetry.
 
 See [reference research](qa/reference-notes.md) and [asset credits](public/ASSET_CREDITS.md). V5 is for preview on `redesign/v5`, with production promotion after owner review.

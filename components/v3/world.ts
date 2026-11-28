@@ -423,6 +423,7 @@ export async function createWorld(
     dt: number,
     live: boolean,
     inspectionAngle?: number,
+    keepCoverFraming = false,
   ): FlightSample {
     frameDt = dt;
     if (live && running) {
@@ -430,8 +431,7 @@ export async function createWorld(
       for (let i = 0; i < steps; i++) clock.advance(dt / steps);
     }
     if (live && running) elapsed += dt;
-    // Keep the cover's three-quarter framing while its copy is fading out.
-    entrance = damp(entrance, live && elapsed > 0.42 ? 1 : 0, 1.7, dt);
+    entrance = damp(entrance, live && !keepCoverFraming ? 1 : 0, 1.7, dt);
     const u = clock.distance / clock.length;
     route.getPointAt(u, p);
     route.getTangentAt(clamp(u, 0.0001, 0.9999), tangent);
@@ -466,7 +466,7 @@ export async function createWorld(
       rail += a.side * Math.exp(-Math.pow((u - a.u) / 0.018, 2));
     }
     currentRail = damp(currentRail, clamp(rail, -1, 1), 3, dt);
-    const close = 1 - smooth(0, 0.085, u);
+    const close = keepCoverFraming ? 1 : 1 - smooth(0, 0.085, u);
     const reverseSpeed = Math.max(0, -clock.speed);
     // In reverse, camera damping brings the aircraft closer to the lens. Lead
     // the chase position backward by its damping lag to keep the whole jet in view.

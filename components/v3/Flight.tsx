@@ -542,7 +542,12 @@ export default function Flight({
         engine.quality(quality);
         fastTime = 0;
       }
-      const sample = engine.draw(dt, live.current);
+      // The GSAP ticker can lag the flight clock on a slow frame. Hold the
+      // cover angle until the actual copy has faded before starting the chase.
+      const coverOpacity = intro.current
+        ? Number(intro.current.style.opacity || 1)
+        : 0;
+      const sample = engine.draw(dt, live.current, undefined, coverOpacity > 0.01);
       const composeStart = debug ? performance.now() : 0;
       const aircraft = sample.aircraftBounds;
       const worldVisible = element.classList.contains("is-open");
@@ -572,7 +577,7 @@ export default function Flight({
           };
           coverBounds = {
             ...rect,
-            opacity: Number(intro.current.style.opacity || 1),
+            opacity: coverOpacity,
             clearance: clearance(rect, aircraft),
           };
         }

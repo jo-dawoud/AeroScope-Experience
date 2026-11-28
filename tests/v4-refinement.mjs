@@ -22,6 +22,42 @@ const read = (page) =>
   page
     .locator("canvas[data-flight]")
     .evaluate((el) => JSON.parse(el.dataset.flight));
+const scrub = (page, position) =>
+  page.locator("input[type=range]").evaluate((slider, point) => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ).set.call(slider, String(Math.round(point * 1000)));
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  }, position);
+
+async function wheelTo(page, position, direction) {
+  await page.evaluate((sign) => {
+    const main = document.querySelector("main");
+    window.wheelFlight = window.setInterval(() => {
+      main.dispatchEvent(new WheelEvent("wheel", {
+        deltaY: sign * 210, cancelable: true, bubbles: true,
+      }));
+    }, 160);
+  }, direction);
+  try {
+    await page.waitForFunction(({ position, direction }) => {
+      const flight = JSON.parse(document.querySelector("canvas").dataset.flight);
+      return (flight.progress - position) * direction > 0;
+    }, { position, direction }, { timeout: 180000 });
+  } finally {
+    await page.evaluate(() => clearInterval(window.wheelFlight));
+  }
+}
+
+async function settleAt(page, position) {
+  await scrub(page, position);
+  await page.waitForFunction((target) => {
+    const flight = JSON.parse(document.querySelector("canvas").dataset.flight);
+    return Math.abs(flight.progress - target) < 0.0024 && Math.abs(flight.velocity) < 42;
+  }, position, { timeout: 45000 });
+}
+
 let count = 0;
 try {
   for (const [width, height] of [
@@ -106,13 +142,7 @@ try {
     for (const [position, name, id] of intervals) {
       const overlap = name === "two-landmarks";
       const transition = /approach|exit/.test(name) || overlap;
-      await page.locator("input[type=range]").evaluate((slider, point) => {
-        Object.getOwnPropertyDescriptor(
-          HTMLInputElement.prototype,
-          "value",
-        ).set.call(slider, String(Math.round(point * 1000)));
-        slider.dispatchEvent(new Event("input", { bubbles: true }));
-      }, position);
+      await scrub(page, position);
       await page.waitForFunction(
         ({ id, position, overlap, transition }) => {
           const flight = JSON.parse(
@@ -209,13 +239,14 @@ try {
       frames.push({ width, name, sample });
       count++;
     }
-    // Fly backward under sustained wheel input. Unlike a seek this keeps the
-    // normal opacity envelopes and captures the intervening bends and passes.
-    await page.evaluate(() => {
-      window.reverseFlight = setInterval(() => document.querySelector("main").dispatchEvent(new WheelEvent("wheel", { deltaY: -210, cancelable: true, bubbles: true })), 160);
-    });
-    await page.waitForFunction(() => JSON.parse(document.querySelector("canvas").dataset.flight).progress < 0.012, null, { timeout: 240000 });
-    await page.evaluate(() => clearInterval(window.reverseFlight));
+    // Wheel across the whole spline with the normal opacity envelopes, then
+    // revisit the bends that put the most pressure on the reverse chase camera.
+    await settleAt(page, 0.009);
+    await wheelTo(page, 0.995, 1);
+    for (const [start, end] of [[0.108, 0.075], [0.471, 0.44], [0.82, 0.788]]) {
+      await settleAt(page, start);
+      await wheelTo(page, end, -1);
+    }
     const continuous = await page.evaluate(() => window.approachSamples);
     await writeFile(
       `${folder}/${width}-continuity.json`,
@@ -245,6 +276,7 @@ try {
     }
     assert.equal(coverage.size, 20, "Continuous samples cover the entire route");
     assert.ok(overlaps > 0, "Left and right landmarks can share the screen");
+    assert.ok(continuous.some((sample) => sample.velocity > 115 && sample.velocity < 170), "Forward sweep reaches wheel speed");
     assert.ok(continuous.some((sample) => sample.velocity < -45), "Backward sweep reaches wheel speed");
     sweeps.push({ width, coverGap, minimum, smallest, overlaps, sampled: continuous.length });
     await page.close();
