@@ -75,7 +75,7 @@ export const landmarks = [
     chapter: 9,
     label: person.display_name,
     crew: true,
-    minimum: 2,
+    minimum: person.roles.length > 1 ? 5 : person.roles[0].lead ? 4 : 3.5,
   })),
   {
     id: "landing",

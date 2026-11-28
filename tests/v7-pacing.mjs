@@ -7,7 +7,7 @@ const width = Number(process.env.QA_WIDTH || 1366);
 const height = ({ 1920: 1080, 1536: 864, 1280: 720 })[width] ?? 768;
 const fast = process.env.QA_DRIVE === "fast";
 const name = `${width}-${fast ? "fast" : "idle"}`;
-const out = "qa/v7";
+const out = "qa/v8";
 await mkdir(out, { recursive: true });
 const expected = Object.keys(readingMinimums).filter((id) => id !== "landing");
 expected.push(...Array.from({ length: 6 }, (_, i) => `crew-${i}`), "landing");
@@ -111,7 +111,7 @@ try {
     if (opacity <= 0.014) continue;
     assert.ok(hull && separation > 0 && fits, `${name} geometry ${story.id} ${JSON.stringify({ separation, fits, phase: story.phase, opacity })}`);
     assert.ok(current.alignment > 0.98 && current.chase < 0, "Rear camera and tangent orient the licensed A350");
-    const minimum = story.id.startsWith("crew-") ? 2 : readingMinimums[story.id];
+    const minimum = story.id.startsWith("crew-") ? [5, 4, 4, 4, 3.5, 3.5][Number(story.id.slice(5))] : readingMinimums[story.id];
     assert.equal(story.required, minimum);
     const row = (result.scenes[story.id] ??= { minimum, credited: 0, actual: 0, clearance: Infinity, visibleDistance: 0, reveal: false });
     row.credited = Math.max(row.credited, story.readable);

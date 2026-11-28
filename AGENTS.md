@@ -1,2 +1,2 @@
-# AeroScope V7 — quick pacing correction
-Read CODEX_PROMPT.md and spec/V7_QUICK_PACING.md. Latest owner feedback supersedes V6 duration targets. Keep approved V5 appearance and V6 independent flight response. Fix only pacing and invisible/stalled scenes. All normal scenes have approximately two seconds of fully visible hold, short transitions, no long blank intervals. Six unique crew members, all eight roles, exact final portraits, no text over aircraft. No redesign, no new data, no production merge. Work on redesign/v7. Verify real rendered behavior.
+# AeroScope V8 — final timing adjustment
+The owner approves V7 visuals and motion. Read spec/V8_FINAL_TIMING.md. Only the configured readable hold durations change. Preserve V7 entrance (0.32s), exit (0.30s), independent flight, collision avoidance, bounded recovery, all scenes and assets. No redesign. Preview on redesign/v8; production only after explicit owner approval. Do not represent V7 QA as V8 results.
