@@ -1,2 +1,2 @@
-# AeroScope V8 — final timing adjustment
-The owner approves V7 visuals and motion. Read spec/V8_FINAL_TIMING.md. Only the configured readable hold durations change. Preserve V7 entrance (0.32s), exit (0.30s), independent flight, collision avoidance, bounded recovery, all scenes and assets. No redesign. Preview on redesign/v8; production only after explicit owner approval. Do not represent V7 QA as V8 results.
+# AeroScope V9 — mobile experience only
+V8 on main is the accepted production desktop release. Read spec/V9_MOBILE_EXPERIENCE.md and CODEX_PROMPT.md. Implement a true touch-friendly cinematic portrait/landscape experience on capable phones, reusing exact existing story, assets, flight and V8 timing. Preserve desktop rendering and behavior, accessibility and reliable static fallback. No desktop redesign, no new data or portraits, no production change until explicit owner approval. Work on redesign/v9-mobile and verify real mobile rendering.
