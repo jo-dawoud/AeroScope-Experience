@@ -114,6 +114,18 @@ try {
           );
       }
       const article = page.locator("#" + id);
+      if (id === "sql-rate") {
+        const metric = await article.locator(".kpi-excerpt b").evaluate((el) => {
+          const value = el.querySelector("[data-number]");
+          return {
+            text: el.textContent,
+            numberFont: getComputedStyle(value).fontSize,
+            unitFont: getComputedStyle(el).fontSize,
+          };
+        });
+        assert.equal(metric.text, "18.61%");
+        assert.equal(metric.numberFont, metric.unitFont);
+      }
       if (id.startsWith("crew")) {
         assert.equal(
           await article.locator("img").evaluate(async (el) => {

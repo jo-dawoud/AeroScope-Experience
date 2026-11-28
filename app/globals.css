@@ -1025,7 +1025,7 @@ input:focus-visible {
   font: 600 clamp(31px, 3vw, 53px)/1 var(--display);
   letter-spacing: -0.055em;
 }
-.kpi-excerpt span {
+.kpi-excerpt > span {
   font-size: 12px;
 }
 .reason-chart figcaption {
