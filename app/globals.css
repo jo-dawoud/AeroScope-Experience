@@ -1038,6 +1038,203 @@ input:focus-visible {
   color: #15567b;
   font-weight: 600;
 }
+
+/* The touch flight uses the same DOM and story as desktop, with its own lanes. */
+@media (hover: none) and (pointer: coarse) and (max-width: 1100px) {
+  .aeroscope:not(.static-flight) {
+    touch-action: pan-x pinch-zoom;
+    height: 100dvh;
+  }
+  .flight-head,
+  .flight-foot {
+    left: 16px;
+    right: 16px;
+  }
+  .flight-head {
+    top: env(safe-area-inset-top, 0px);
+    height: 58px;
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .airmark {
+    font-size: 18px;
+    gap: 5px;
+  }
+  .airmark svg {
+    width: 19px;
+    height: 19px;
+  }
+  .controls-v3 {
+    gap: 0;
+  }
+  .controls-v3 button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 0;
+    touch-action: manipulation;
+  }
+  .controls-v3 button b,
+  .controls-v3 button .meter {
+    display: none;
+  }
+  .controls-v3 button::before {
+    font: 600 19px/1 var(--display);
+  }
+  .controls-v3 [data-action="sound"]::before { content: "♪"; }
+  .controls-v3 [data-action="pause"]::before { content: "Ⅱ"; }
+  .controls-v3 [data-action="pause"][data-paused="true"]::before { content: "▶"; }
+  .controls-v3 [data-action="plan"]::before { content: "☰"; }
+  .controls-v3 [data-action="readable"]::before { content: "Aa"; font-size: 14px; }
+  .flight-foot {
+    bottom: env(safe-area-inset-bottom, 0px);
+    height: 86px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: 38px 26px;
+    gap: 0 6px;
+  }
+  .status-v3 {
+    gap: 5px;
+    font-size: 9px;
+  }
+  .status-v3 > span:last-child { margin-left: 1px; }
+  .evidence-v3 {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 8px !important;
+    touch-action: manipulation;
+  }
+  .route-rail {
+    width: 100%;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    align-self: end;
+  }
+  .route-hint {
+    top: -14px;
+    font-size: 7px;
+  }
+  .route-rail input { height: 44px; transform: translateY(-10px); }
+  .route-rail input::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -10px; }
+  .route-rail input::-moz-range-thumb { width: 20px; height: 20px; }
+  .aeroscope:not(.static-flight) .landmark {
+    width: min(calc(100vw - 32px), 640px);
+    text-shadow: 0 1px 18px #e9f6fddd;
+  }
+  .aeroscope:not(.static-flight) .landmark-index {
+    margin-bottom: 11px;
+    font-size: 9px;
+  }
+  .aeroscope:not(.static-flight) .landmark h2,
+  .aeroscope:not(.static-flight) .landmark[id^="q-"] h2 {
+    font-size: clamp(40px, 11vw, 66px);
+    line-height: 1;
+  }
+  .aeroscope:not(.static-flight) .departure-v3 h2 { font-size: clamp(54px, 14vw, 82px); }
+  .aeroscope:not(.static-flight) .landmark .large-count { font-size: clamp(45px, 12vw, 78px); }
+  .aeroscope:not(.static-flight) .landmark > p { font-size: clamp(15px, 3.8vw, 18px); line-height: 1.38; }
+  .aeroscope:not(.static-flight) .data-split { margin-top: 12px; gap: 12px; }
+  .aeroscope:not(.static-flight) .data-split > span { font-size: 10px; min-width: 0; }
+  .aeroscope:not(.static-flight) .data-split b { font-size: clamp(21px, 7vw, 34px); }
+  .aeroscope:not(.static-flight) .field-drift { margin-top: 11px; gap: 4px; }
+  .aeroscope:not(.static-flight) .field-drift span { font-size: 9px; padding: 2px 5px; }
+  .aeroscope:not(.static-flight) .data-flow { margin-top: 10px; flex-wrap: wrap; }
+  .aeroscope:not(.static-flight) .code-moment { margin: 8px 0; padding: 8px 9px; }
+  .aeroscope:not(.static-flight) .code-moment figcaption { margin-bottom: 6px; font-size: 8px; }
+  .aeroscope:not(.static-flight) .code-moment code { font-size: clamp(10.5px, 2.8vw, 12px); line-height: 1.38; }
+  .aeroscope:not(.static-flight) .punctuality-v3 { gap: 12px; }
+  .aeroscope:not(.static-flight) .ring-v3 { width: clamp(104px, 33vw, 170px); }
+  .aeroscope:not(.static-flight) .ring-notes { font-size: 10px; }
+  .aeroscope:not(.static-flight) .ring-notes > b { font-size: 20px; }
+  .aeroscope:not(.static-flight) .trend-v3 figcaption,
+  .aeroscope:not(.static-flight) .bar-chart-v3 figcaption { margin-bottom: 6px; }
+  .aeroscope:not(.static-flight) .bar-v3 { margin: 6px 0; }
+  .aeroscope:not(.static-flight) .crew-v3 { width: min(calc(100vw - 32px), 640px); }
+  .aeroscope:not(.static-flight) .portrait-stage,
+  .aeroscope:not(.static-flight) .crew-v3[data-side="1"] .portrait-stage {
+    grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+    gap: 12px;
+    align-items: center;
+  }
+  .aeroscope:not(.static-flight) .crew-v3[data-side="1"] .portrait-frame { order: 0; }
+  .aeroscope:not(.static-flight) .portrait-frame { width: 100%; height: auto; }
+  .aeroscope:not(.static-flight) .portrait-type h2 { font-size: clamp(28px, 8vw, 52px); line-height: 0.98; }
+  .aeroscope:not(.static-flight) .portrait-type .micro { font-size: 8px; }
+  .aeroscope:not(.static-flight) .crew-role { font-size: clamp(14px, 3.7vw, 19px); line-height: 1.24; }
+  .aeroscope:not(.static-flight) .crew-detail { font-size: clamp(13px, 3.45vw, 17px); line-height: 1.32; }
+  .aeroscope:not(.static-flight) .crew-roles { gap: 3px; }
+  .aeroscope:not(.static-flight) .arrival-qr img { width: clamp(100px, 28vw, 160px); }
+  .aeroscope:not(.static-flight) .cover-v3 {
+    background: linear-gradient(180deg, #e7f3fcf0, #e8f4fb9c 54%, #eaf5ff08 85%);
+  }
+  .aeroscope:not(.static-flight) .cover-grid {
+    inset: calc(58px + env(safe-area-inset-top, 0px)) 16px calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+  .aeroscope:not(.static-flight) .intro-inner {
+    left: 7vw;
+    right: 5vw;
+    top: calc(92px + env(safe-area-inset-top, 0px));
+    transform: none;
+  }
+  .aeroscope:not(.static-flight) .intro-kicker { margin-bottom: 13px; }
+  .aeroscope:not(.static-flight) .intro-inner h1 { font-size: clamp(53px, 15vw, 90px); gap: 0.1em; }
+  .aeroscope:not(.static-flight) .intro-sub { font-size: 15px; margin: 14px 0; }
+  .aeroscope:not(.static-flight) .intro-actions { gap: 12px; }
+  .aeroscope:not(.static-flight) .explore-v3 { min-width: 138px; min-height: 48px; }
+  .aeroscope:not(.static-flight) .silent-v3 { min-height: 44px; }
+  .aeroscope:not(.static-flight) .cover-foot-left,
+  .aeroscope:not(.static-flight) .cover-foot-right {
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    font-size: 7px;
+  }
+  .aeroscope:not(.static-flight) .v3-drawer { touch-action: auto; }
+  .aeroscope:not(.static-flight) .v3-drawer button,
+  .aeroscope:not(.static-flight) .v3-drawer a { min-height: 44px; touch-action: manipulation; }
+}
+
+@media (hover: none) and (pointer: coarse) and (max-width: 1100px) and (orientation: landscape) {
+  .aeroscope:not(.static-flight) .landmark { width: min(47vw, 440px); }
+  .aeroscope:not(.static-flight) .landmark-index { margin-bottom: 3px; }
+  .aeroscope:not(.static-flight) .landmark h2,
+  .aeroscope:not(.static-flight) .landmark[id^="q-"] h2 { font-size: clamp(29px, 4.3vw, 39px); }
+  .aeroscope:not(.static-flight) .landmark .large-count { font-size: clamp(34px, 5vw, 45px); }
+  .aeroscope:not(.static-flight) .landmark > p { font-size: 13px; }
+  .aeroscope:not(.static-flight) #normalize h2,
+  .aeroscope:not(.static-flight) #validate h2,
+  .aeroscope:not(.static-flight) #sql h2,
+  .aeroscope:not(.static-flight) #sql-rate h2 { font-size: 36px; }
+  .aeroscope:not(.static-flight) .code-moment { margin: 3px 0; padding: 5px 7px; }
+  .aeroscope:not(.static-flight) .code-moment figcaption { margin-bottom: 3px; }
+  .aeroscope:not(.static-flight) .data-flow { margin-top: 3px; }
+  .aeroscope:not(.static-flight) .trend-v3,
+  .aeroscope:not(.static-flight) .bar-chart-v3 { margin-top: 4px; }
+  .aeroscope:not(.static-flight) .trend-v3 figcaption,
+  .aeroscope:not(.static-flight) .bar-chart-v3 figcaption { margin-bottom: 2px; }
+  .aeroscope:not(.static-flight) .trend-v3 svg { width: min(100%, 330px); }
+  .aeroscope:not(.static-flight) .reason-chart dl { gap: 2px; margin-top: 6px; }
+  .aeroscope:not(.static-flight) .code-moment code { font-size: 10px; line-height: 1.25; }
+  .aeroscope:not(.static-flight) .crew-v3 { width: min(52vw, 460px); }
+  .aeroscope:not(.static-flight) .portrait-type h2 { font-size: 29px; }
+  .aeroscope:not(.static-flight) .crew-role { font-size: 12px; }
+  .aeroscope:not(.static-flight) .crew-detail { font-size: 11px; }
+  .aeroscope:not(.static-flight) .portrait-frame { max-width: 110px; }
+  .aeroscope:not(.static-flight) #landing h2 { font-size: 36px; }
+  .aeroscope:not(.static-flight) #landing .arrival-qr { margin-top: 7px; gap: 10px; font-size: 11px; }
+  .aeroscope:not(.static-flight) #landing .arrival-qr img { width: 80px; }
+  .aeroscope:not(.static-flight) #landing .replay-v3 { min-height: 30px; margin-top: 2px; }
+  .aeroscope:not(.static-flight) .intro-inner { top: 55px; left: 6vw; width: 48vw; }
+  .aeroscope:not(.static-flight) .intro-inner h1 { font-size: clamp(42px, 7vw, 70px); }
+  .aeroscope:not(.static-flight) .intro-sub { margin: 7px 0; font-size: 12px; }
+  .aeroscope:not(.static-flight) .intro-kicker { margin-bottom: 3px; }
+  .aeroscope:not(.static-flight) .load-v3 { margin-top: 7px; }
+  .aeroscope:not(.static-flight) .cover-foot-left,
+  .aeroscope:not(.static-flight) .cover-foot-right { bottom: 8px; }
+}
 #normalize h2,
 #validate h2,
 #sql h2,

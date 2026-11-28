@@ -73,13 +73,15 @@ export type FlightSample = {
 export async function createWorld(
   canvas: HTMLCanvasElement,
   onLoad: (percent: number) => void,
+  mobile = false,
 ) {
+  let mobileMode = mobile;
   const renderer = new T.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: !mobile,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.45));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 0.9 : 1.45));
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -186,7 +188,7 @@ export async function createWorld(
   route.updateArcLengths();
   const flightPath = extendRoute(route);
   const clock = new FlightClock(flightPath.length, true);
-  const camera = new T.PerspectiveCamera(42, 1, 0.17, 1040);
+  const camera = new T.PerspectiveCamera(mobile ? 52 : 42, 1, 0.17, 1040);
   const viewFocus = new T.Vector3(),
     chasePosition = new T.Vector3();
   const p = new T.Vector3(),
@@ -246,6 +248,7 @@ export async function createWorld(
   }
   // Lower cloud deck, corridor banks, and high wisps occupy distinct depth bands.
   for (let i = 0; i < 446; i++) {
+    if (mobile && i % 2) continue;
     const u = i / 446,
       side = i % 2 ? 1 : -1;
     cloud(u, side * (25 + rng() * 166), -23 - rng() * 31, 77 + rng() * 86, i);
@@ -457,27 +460,29 @@ export async function createWorld(
       Math.min(12, Math.max(0, clock.speed - IDLE_FOR_FOV) * 0.05);
     chasePosition
       .copy(p)
-      .addScaledVector(tangent, -trailing)
-      .addScaledVector(right, 6.8 * currentRail * (1 - 0.8 * crew) - 2.4);
-    chasePosition.y += 10.2 + finish * 8;
+      .addScaledVector(tangent, mobileMode ? -trailing - 10 : -trailing)
+      .addScaledVector(right, mobileMode ? 0 : 6.8 * currentRail * (1 - 0.8 * crew) - 2.4);
+    chasePosition.y += mobileMode ? 18 + finish * 5 : 10.2 + finish * 8;
+    const mobileLandscape = mobileMode && viewportWidth > viewportHeight;
     target
       .copy(p)
-      .addScaledVector(tangent, 24)
-      .addScaledVector(right, 5.7 * currentRail * (1 - 0.86 * crew) - finish * 5.5);
-    target.y += 7.2 + crew * 7;
+      .addScaledVector(tangent, mobileMode ? 13 : 24)
+      .addScaledVector(right, mobileMode ? (mobileLandscape ? -25 : 0) : 5.7 * currentRail * (1 - 0.86 * crew) - finish * 5.5);
+    target.y += mobileMode ? (mobileLandscape ? 8 : 10) : 7.2 + crew * 7;
     if (entrance < 0.995) {
       // Connect the cover's three-quarter view to the chase rail in one camera move.
       const coverOffset = new T.Vector3()
         .copy(p)
-        .addScaledVector(tangent, -28)
-        .addScaledVector(right, 34);
-      coverOffset.y += 9;
+        .addScaledVector(tangent, mobileMode ? -70 : -28)
+        .addScaledVector(right, mobileMode ? 10 : 34);
+      coverOffset.y += mobileMode ? 17 : 9;
       chasePosition.lerp(coverOffset, (1 - entrance) * close);
       const screenRight = p.clone().sub(coverOffset).cross(up).normalize();
-      const coverFocus = p
-        .clone()
-        .addScaledVector(screenRight, -14.5 * Math.min(1, camera.aspect / 1.65))
-        .addScaledVector(up, 2);
+      const coverFocus = mobileMode
+        ? p.clone().addScaledVector(up, 17)
+        : p.clone()
+          .addScaledVector(screenRight, -14.5 * Math.min(1, camera.aspect / 1.65))
+          .addScaledVector(up, 2);
       target.lerp(coverFocus, (1 - entrance) * close);
     }
     if (!initialized) {
@@ -494,8 +499,9 @@ export async function createWorld(
     sky.material.uniforms.storm.value = storm;
     sky.material.uniforms.arrival.value = finish;
     (scene.fog as T.FogExp2).color.copy(fogDay).lerp(fogStorm, storm);
-    (scene.fog as T.FogExp2).density =
-      0.00245 + 0.00135 * storm - 0.00055 * clearAir;
+    (scene.fog as T.FogExp2).density = mobileMode
+      ? 0.0017 + 0.001 * storm - 0.0004 * clearAir
+      : 0.00245 + 0.00135 * storm - 0.00055 * clearAir;
     sun.intensity = 2.7 - storm * 1.3 + clearAir * 0.42;
     cloudTint.setRGB(1 - storm * 0.265, 1 - storm * 0.16, 1 - storm * 0.06);
     for (const material of materials) material.color.copy(cloudTint);
@@ -537,7 +543,8 @@ export async function createWorld(
       visibleClouds++;
       if (d2 < 2304) coverOcclusion = Math.max(coverOcclusion, (1 - smooth(10, 48, Math.sqrt(d2))) * 0.78);
     }
-    for (const material of materials) material.opacity = 1 - clearAir * 0.42;
+    for (const material of materials)
+      material.opacity = mobileMode ? 0.78 - clearAir * 0.3 : 1 - clearAir * 0.42;
     field.material.opacity =
       smooth(stops.scale - 0.046, stops.scale - 0.01, storyAir) *
       (1 - smooth(stops.validate, stops.processed, storyAir)) *
@@ -591,12 +598,17 @@ export async function createWorld(
     viewportWidth = canvas.clientWidth || innerWidth;
     viewportHeight = canvas.clientHeight || innerHeight;
     camera.aspect = viewportWidth / viewportHeight;
+    camera.fov = mobileMode ? (camera.aspect > 1 ? 48 : 52) : 42;
     camera.updateProjectionMatrix();
     renderer.setSize(viewportWidth, viewportHeight, false);
   }
   function quality(ratio: number) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, ratio));
     resize();
+  }
+  function setMobile(value: boolean) {
+    mobileMode = value;
+    quality(value ? 0.9 : 1.25);
   }
   function dispose() {
     const pool = new Set<T.Material>();
@@ -629,6 +641,7 @@ export async function createWorld(
     draw,
     resize,
     quality,
+    setMobile,
     dispose,
     resetCamera: () => {
       initialized = false;

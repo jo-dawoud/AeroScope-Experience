@@ -20,6 +20,7 @@ type World = Awaited<ReturnType<typeof createWorld>>;
 type Sound = ReturnType<typeof createAmbience>;
 type Drawer = "route" | "evidence";
 const fmt = new Intl.NumberFormat("en-US");
+const mobileQuery = "(max-width: 1100px) and (hover: none) and (pointer: coarse)";
 const debug =
   process.env.NODE_ENV !== "production" ||
   process.env.NEXT_PUBLIC_FLIGHT_DIAGNOSTICS === "1";
@@ -249,7 +250,8 @@ export default function Flight({
     pausedRef = useRef(false),
     dialogPause = useRef(false);
   const muted = useRef(true),
-    inputHold = useRef(false);
+    inputHold = useRef(false),
+    readableMode = useRef<() => void>(() => {});
   const [reading] = useState(() => new ReadingClock(landmarks.map((stop) => stop.minimum)));
   const [loaded, setLoaded] = useState(0),
     [ready, setReady] = useState(false),
@@ -263,6 +265,7 @@ export default function Flight({
   const [panel, setPanel] = useState<Drawer>("route");
   const [audioIssue, setAudioIssue] = useState(false);
   const [layoutIssue, setLayoutIssue] = useState(false);
+  const [mobile, setMobile] = useState(false);
 
   function changeSound(enable: boolean) {
     muted.current = !enable;
@@ -386,10 +389,12 @@ export default function Flight({
     const scenes = Array.from(
       list.current!.querySelectorAll<HTMLElement>(".landmark"),
     );
-    const media = window.matchMedia(
-      "(max-width: 800px), (prefers-reduced-motion: reduce)",
-    );
-    if (media.matches) {
+    const mobileMedia = window.matchMedia(mobileQuery);
+    let mobileMode = mobileMedia.matches;
+    queueMicrotask(() => setMobile(mobileMode));
+    quality = mobileMode ? 0.9 : 1.25;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        (window.matchMedia("(max-width: 800px)").matches && !mobileMode)) {
       const scheduled = requestAnimationFrame(() => {
         setFallback(true);
         setReady(true);
@@ -412,6 +417,11 @@ export default function Flight({
         el.style.removeProperty("--weight");
       }
     }
+    readableMode.current = () => {
+      storedContextLost = true;
+      audio.current?.pause(true);
+      accessibleFallback();
+    };
     const onWheel = (event: WheelEvent) => {
       if (
         !live.current ||
@@ -453,11 +463,17 @@ export default function Flight({
     };
     let touchY: number | null = null;
     const touchStart = (event: TouchEvent) => {
+      if (mobileMode && (event.touches.length !== 1 ||
+          (event.target as HTMLElement).closest("button, a, input, dialog, .flight-head, .flight-foot"))) {
+        touchY = null;
+        return;
+      }
       touchY = event.touches[0]?.clientY ?? null;
     };
     const touchMove = (event: TouchEvent) => {
       if (
         touchY === null ||
+        event.touches.length !== 1 ||
         dialogPause.current ||
         pausedRef.current ||
         !live.current ||
@@ -469,6 +485,7 @@ export default function Flight({
       world.current?.clock.wheel((touchY - y) * 4);
       touchY = y;
     };
+    const touchEnd = () => { touchY = null; };
     function visibility() {
       last = 0;
       reading.interrupt();
@@ -479,6 +496,13 @@ export default function Flight({
     let layoutDirty = true;
     function resize() {
       layoutDirty = true;
+      const nextMobile = mobileMedia.matches;
+      if (nextMobile !== mobileMode) {
+        mobileMode = nextMobile;
+        setMobile(nextMobile);
+        quality = nextMobile ? 0.9 : 1.25;
+        world.current?.setMobile(nextMobile);
+      }
     }
     function onLost(event: Event) {
       event.preventDefault();
@@ -536,7 +560,8 @@ export default function Flight({
         if (screen.width !== width || screen.height !== height) engine.resize();
         screen.width = width;
         screen.height = height;
-        screen.header = element.querySelector<HTMLElement>(".flight-head")!.offsetHeight;
+        const header = element.querySelector<HTMLElement>(".flight-head")!;
+        screen.header = mobileMode ? header.offsetTop + header.offsetHeight : header.offsetHeight;
         screen.perspective = parseFloat(
           getComputedStyle(list.current!).perspective,
         );
@@ -558,8 +583,8 @@ export default function Flight({
         engine.quality(quality);
         slowTime = 0;
       }
-      if (fastTime > 8 && quality < 1.03) {
-        quality = Math.min(1.25, quality * 1.15);
+      if (fastTime > 8 && quality < (mobileMode ? 0.88 : 1.03)) {
+        quality = Math.min(mobileMode ? 0.9 : 1.25, quality * 1.15);
         engine.quality(quality);
         fastTime = 0;
       }
@@ -631,13 +656,23 @@ export default function Flight({
       const hullDrift = aircraft ? (aircraft.top / screen.height - 0.68) * 2.5 : 0;
       drift = damp(drift, hullDrift + sample.bank * 0.35, 4, dt);
       const pose = cuePose(landmark, frame, drift);
+      const mobileY = screen.header + 13 + layouts[index].height * pose.scale / 2;
+      if (mobileMode) {
+        pose.x = (screen.width > screen.height ? 27 : 50) +
+          landmark.side * (1 - frame.entrance + frame.exit) * 3;
+        pose.y = 100 * mobileY / screen.height;
+        pose.angle = 0;
+      }
       let x = (pose.x * screen.width) / 100;
       let scale = pose.scale;
       let angle = pose.angle;
-      const projectedHull = aircraft ?? {
+      const projectedHull = aircraft ?? (mobileMode ? {
+        left: screen.width * 0.28, right: screen.width * 0.72,
+        top: screen.height * 0.75, bottom: screen.height * 0.94,
+      } : {
         left: screen.width * 0.37, right: screen.width * 0.65,
         top: screen.height * 0.74, bottom: screen.height * 0.91,
-      };
+      });
       let composition = composePanel(
         layouts[index], screen, projectedHull,
         { ...pose, x, y: (pose.y * screen.height) / 100 }, lift, dt,
@@ -752,9 +787,11 @@ export default function Flight({
           audio: audio.current?.state() ?? null,
         });
     }
-    void createWorld(canvas.current!, (value) => {
+    if (mobileMode && !canvas.current!.getContext("webgl2")) {
+      accessibleFallback();
+    } else void createWorld(canvas.current!, (value) => {
       if (!stop) setLoaded(value);
-    })
+    }, mobileMode)
       .then((engine) => {
         if (stop) {
           engine.dispose();
@@ -765,11 +802,13 @@ export default function Flight({
         animation = requestAnimationFrame(render);
       })
       .catch(() => {
-        if (!stop) accessibleFallback();
+        if (!stop) { storedContextLost = true; accessibleFallback(); }
       });
     element.addEventListener("wheel", onWheel, { passive: false });
     element.addEventListener("touchstart", touchStart, { passive: true });
     element.addEventListener("touchmove", touchMove, { passive: false });
+    element.addEventListener("touchend", touchEnd);
+    element.addEventListener("touchcancel", touchEnd);
     window.addEventListener("resize", resize);
     window.addEventListener("keydown", onKey);
     document.addEventListener("visibilitychange", visibility);
@@ -787,6 +826,8 @@ export default function Flight({
       element.removeEventListener("wheel", onWheel);
       element.removeEventListener("touchstart", touchStart);
       element.removeEventListener("touchmove", touchMove);
+      element.removeEventListener("touchend", touchEnd);
+      element.removeEventListener("touchcancel", touchEnd);
       window.removeEventListener("resize", resize);
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("visibilitychange", visibility);
@@ -797,7 +838,7 @@ export default function Flight({
   return (
     <main
       ref={main}
-      className={`aeroscope ${fallback ? "static-flight" : ""} ${opened ? "is-open" : ""}`}
+      className={`aeroscope ${fallback ? "static-flight" : ""} ${opened ? "is-open" : ""} ${mobile ? "mobile-flight" : ""}`}
     >
       <canvas className="flight-world" ref={canvas} aria-hidden="true" />
       {layoutIssue && (
@@ -827,6 +868,7 @@ export default function Flight({
         {opened && (
           <div className="controls-v3">
             <button
+              data-action="sound"
               onClick={() => changeSound(!sound)}
               aria-label={sound ? "Mute ambience" : "Enable ambience"}
               aria-pressed={sound}
@@ -840,13 +882,18 @@ export default function Flight({
               {sound ? "SOUND ON" : "SOUND OFF"}
             </button>
             {!fallback && (
-              <button onClick={togglePause}>
+              <button data-action="pause" data-paused={paused} aria-label={mobile ? (paused ? "Resume flight" : "Pause flight") : undefined} onClick={togglePause}>
                 {paused ? "RESUME" : "PAUSE"}
               </button>
             )}
-            <button onClick={() => showDrawer("route")}>
+            <button data-action="plan" aria-label={mobile ? "Open flight plan" : undefined} onClick={() => showDrawer("route")}>
               FLIGHT PLAN <b>+</b>
             </button>
+            {mobile && !fallback && (
+              <button data-action="readable" aria-label="Readable mode" onClick={() => readableMode.current()}>
+                READABLE
+              </button>
+            )}
           </div>
         )}
       </header>
@@ -892,7 +939,7 @@ export default function Flight({
           {!fallback && (
             <div className="route-rail">
               <span className="micro route-hint">
-                SCROLL TO ACCELERATE <span>↓</span>
+                {mobile ? "SWIPE UP TO ACCELERATE" : "SCROLL TO ACCELERATE"} <span>{mobile ? "↑" : "↓"}</span>
               </span>
               <input
                 type="range"

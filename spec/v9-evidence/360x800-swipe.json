@@ -1,0 +1,214 @@
+{
+  "viewport": "360x800",
+  "drive": "swipe",
+  "totalSeconds": 116.61720000000298,
+  "peakSpeed": 165.99999999999986,
+  "frameTimeP95Ms": 33.40000000000873,
+  "peakOverflow": 0,
+  "sceneCount": 25,
+  "scenes": {
+    "departure": {
+      "minimum": 3,
+      "actual": 3.0233999999985093,
+      "credited": 3.033199999999999,
+      "minimumClearance": 229.11297420846927,
+      "minimumFooterGap": 489.03125,
+      "distanceWhileReadable": 503.4647278164591
+    },
+    "q-a": {
+      "minimum": 3,
+      "actual": 3.0304000000059603,
+      "credited": 3.0330999999999984,
+      "minimumClearance": 285.9775382078171,
+      "minimumFooterGap": 550.3687591552734,
+      "distanceWhileReadable": 503.49459998880195
+    },
+    "q-b": {
+      "minimum": 3,
+      "actual": 3.041299999997021,
+      "credited": 3.0332999999999988,
+      "minimumClearance": 246.44909420343947,
+      "minimumFooterGap": 500.0859375,
+      "distanceWhileReadable": 503.5278000000012
+    },
+    "q-c": {
+      "minimum": 3,
+      "actual": 3.02239999999851,
+      "credited": 3.016499999999999,
+      "minimumClearance": 249.1036035544011,
+      "minimumFooterGap": 514.3687591552734,
+      "distanceWhileReadable": 500.7390000000091
+    },
+    "q-d": {
+      "minimum": 3,
+      "actual": 3.015999999999999,
+      "credited": 3.0166,
+      "minimumClearance": 297.762279331824,
+      "minimumFooterGap": 540.0859375,
+      "distanceWhileReadable": 500.75560000002315
+    },
+    "scale": {
+      "minimum": 3.5,
+      "actual": 3.5061000000014935,
+      "credited": 3.5164999999999993,
+      "minimumClearance": 237.60349607964037,
+      "minimumFooterGap": 500.51680755615234,
+      "distanceWhileReadable": 583.7390000000264
+    },
+    "audit": {
+      "minimum": 3.5,
+      "actual": 3.5222999999970215,
+      "credited": 3.5164999999999993,
+      "minimumClearance": 222.8940621108669,
+      "minimumFooterGap": 467.203125,
+      "distanceWhileReadable": 583.7390000000087
+    },
+    "normalize": {
+      "minimum": 4,
+      "actual": 4.028199999995531,
+      "credited": 4.033200000000002,
+      "minimumClearance": 132.63086323282602,
+      "minimumFooterGap": 407.21248626708984,
+      "distanceWhileReadable": 669.5111999999826
+    },
+    "validate": {
+      "minimum": 4,
+      "actual": 4.0186000000014905,
+      "credited": 4.016499999999998,
+      "minimumClearance": 194.08238293645735,
+      "minimumFooterGap": 443.9140625,
+      "distanceWhileReadable": 666.7389999999723
+    },
+    "processed": {
+      "minimum": 4,
+      "actual": 4.00660000000149,
+      "credited": 4.016499999999995,
+      "minimumClearance": 177.57657352815255,
+      "minimumFooterGap": 443.93243408203125,
+      "distanceWhileReadable": 666.7389999999614
+    },
+    "sql": {
+      "minimum": 4,
+      "actual": 4.015899999998512,
+      "credited": 4.016599999999993,
+      "minimumClearance": 168.22505442073805,
+      "minimumFooterGap": 413.8125,
+      "distanceWhileReadable": 666.7555999999777
+    },
+    "sql-rate": {
+      "minimum": 4,
+      "actual": 4.004600000001495,
+      "credited": 4.0164999999999935,
+      "minimumClearance": 130.0744949281476,
+      "minimumFooterGap": 418.99373626708984,
+      "distanceWhileReadable": 159.36213735435376
+    },
+    "punctuality": {
+      "minimum": 4,
+      "actual": 4.019000000000001,
+      "credited": 4.0163999999999955,
+      "minimumClearance": 291.9924570375292,
+      "minimumFooterGap": 486.203125,
+      "distanceWhileReadable": 92.4015049926038
+    },
+    "months": {
+      "minimum": 4,
+      "actual": 4.017899999998509,
+      "credited": 4.016499999999996,
+      "minimumClearance": 217.19104859809988,
+      "minimumFooterGap": 429.6124801635742,
+      "distanceWhileReadable": 92.37950336085487
+    },
+    "carriers": {
+      "minimum": 4,
+      "actual": 4.041999999999999,
+      "credited": 4.0331,
+      "minimumClearance": 211.7633144758787,
+      "minimumFooterGap": 400.1953125,
+      "distanceWhileReadable": 92.76130000107696
+    },
+    "cancellations": {
+      "minimum": 4,
+      "actual": 4.037100000001489,
+      "credited": 4.033100000000001,
+      "minimumClearance": 210.85041030905143,
+      "minimumFooterGap": 421.5187301635742,
+      "distanceWhileReadable": 92.76129999989826
+    },
+    "disruptions": {
+      "minimum": 4,
+      "actual": 4.032700000002982,
+      "credited": 4.0330999999999895,
+      "minimumClearance": 212.54573914593016,
+      "minimumFooterGap": 400.1953125,
+      "distanceWhileReadable": 92.76129999990007
+    },
+    "clarity": {
+      "minimum": 3.5,
+      "actual": 3.533199999995531,
+      "credited": 3.533200000000007,
+      "minimumClearance": 310.59461634896354,
+      "minimumFooterGap": 513.3187561035156,
+      "distanceWhileReadable": 81.26359999988745
+    },
+    "crew-0": {
+      "minimum": 5,
+      "actual": 5.019399999998508,
+      "credited": 5.016399999999994,
+      "minimumClearance": 153.08521076770506,
+      "minimumFooterGap": 362.9296875,
+      "distanceWhileReadable": 115.37719999989531
+    },
+    "crew-1": {
+      "minimum": 4,
+      "actual": 4.01730000000447,
+      "credited": 4.0163999999999875,
+      "minimumClearance": 247.713737322413,
+      "minimumFooterGap": 469.29256439208984,
+      "distanceWhileReadable": 92.37719999988803
+    },
+    "crew-2": {
+      "minimum": 4,
+      "actual": 4.022499999999999,
+      "credited": 4.033199999999991,
+      "minimumClearance": 241.0692504751927,
+      "minimumFooterGap": 455.2265625,
+      "distanceWhileReadable": 92.76359999988927
+    },
+    "crew-3": {
+      "minimum": 4,
+      "actual": 4.024600000001489,
+      "credited": 4.016499999999998,
+      "minimumClearance": 253.57311875061703,
+      "minimumFooterGap": 481.01876068115234,
+      "distanceWhileReadable": 92.37949999990087
+    },
+    "crew-4": {
+      "minimum": 3.5,
+      "actual": 3.516999999999998,
+      "credited": 3.5166000000000026,
+      "minimumClearance": 243.84768601590213,
+      "minimumFooterGap": 455.2265625,
+      "distanceWhileReadable": 80.88179999989188
+    },
+    "crew-5": {
+      "minimum": 3.5,
+      "actual": 3.5439999999999974,
+      "credited": 3.533299999999997,
+      "minimumClearance": 220.7353923313815,
+      "minimumFooterGap": 443.16015625,
+      "distanceWhileReadable": 81.26589999988937
+    },
+    "landing": {
+      "minimum": null,
+      "actual": 2.237900000005961,
+      "credited": 2.249800000000002,
+      "minimumClearance": 124.31736017782913,
+      "minimumFooterGap": 335.84375,
+      "distanceWhileReadable": 51.7453999999434
+    }
+  },
+  "errors": [],
+  "longestBlankSeconds": 0.20420000000298022,
+  "footerFailures": {}
+}

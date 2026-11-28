@@ -1,0 +1,1046 @@
+[
+  {
+    "width": 360,
+    "height": 800,
+    "scenes": [
+      {
+        "id": "departure",
+        "story": {
+          "index": 0,
+          "revision": 0,
+          "explicitlySelected": false,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.7500000000000002,
+          "unreadable": 0,
+          "required": 3,
+          "id": "departure",
+          "chapter": 0,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": false,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 18.657906526207842,
+          "top": 535.961492397267,
+          "right": 340.08561645943604,
+          "bottom": 635.6607604663009
+        },
+        "pose": {
+          "x": 50,
+          "y": 18.5,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "departure",
+          "opacity": 1,
+          "clearance": 289.96149239726697,
+          "bounds": [
+            {
+              "name": "landmark",
+              "left": 7,
+              "right": 355,
+              "top": 65,
+              "bottom": 246
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 16,
+          "right": 344,
+          "top": 71.03125,
+          "bottom": 224.96875
+        },
+        "footerTop": 714,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      },
+      {
+        "id": "months",
+        "story": {
+          "index": 13,
+          "revision": 1,
+          "explicitlySelected": true,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.49990000000000057,
+          "unreadable": 0,
+          "required": 4,
+          "id": "months",
+          "chapter": 7,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": true,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 134.28893615035196,
+          "top": 394.7585199769191,
+          "right": 227.60127795625857,
+          "bottom": 453.7497410882073
+        },
+        "pose": {
+          "x": 50,
+          "y": 23.6875,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "months",
+          "opacity": 1,
+          "clearance": 93.65851997691908,
+          "bounds": [
+            {
+              "name": "landmark",
+              "left": 41.599999999999994,
+              "right": 348,
+              "top": 89.89999999999998,
+              "bottom": 301.1
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 48.80000305175781,
+          "right": 311.2000274658203,
+          "top": 94.61249542236328,
+          "bottom": 284.3875198364258
+        },
+        "footerTop": 714,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      },
+      {
+        "id": "crew-0",
+        "story": {
+          "index": 18,
+          "revision": 2,
+          "explicitlySelected": true,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.5833000000000003,
+          "unreadable": 0,
+          "required": 5,
+          "id": "crew-0",
+          "chapter": 9,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": false,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 134.85094684522338,
+          "top": 403.94323767055596,
+          "right": 223.39548578648632,
+          "bottom": 423.28741840998117
+        },
+        "pose": {
+          "x": 50,
+          "y": 26.375,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "crew-0",
+          "opacity": 1,
+          "clearance": 31.94323767055596,
+          "bounds": [
+            {
+              "name": "chapter label",
+              "left": 9,
+              "right": 159,
+              "top": 67,
+              "bottom": 91
+            },
+            {
+              "name": "portrait",
+              "left": 9,
+              "right": 137,
+              "top": 143,
+              "bottom": 306
+            },
+            {
+              "name": "crew text",
+              "left": 135,
+              "right": 351,
+              "top": 91,
+              "bottom": 372
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 16,
+          "right": 344,
+          "top": 70.9296875,
+          "bottom": 351.0703125
+        },
+        "footerTop": 714,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      },
+      {
+        "id": "landing",
+        "story": {
+          "index": 24,
+          "revision": 3,
+          "explicitlySelected": true,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.6166000000000003,
+          "unreadable": 0,
+          "required": null,
+          "id": "landing",
+          "chapter": 10,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": true,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 117.06489344951362,
+          "top": 424.3741929471586,
+          "right": 240.42048438315473,
+          "bottom": 458.4150473747744
+        },
+        "pose": {
+          "x": 50,
+          "y": 28.0625,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "landing",
+          "opacity": 1,
+          "clearance": 38.374192947158576,
+          "bounds": [
+            {
+              "name": "landmark",
+              "left": 7,
+              "right": 355,
+              "top": 65,
+              "bottom": 386
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 16,
+          "right": 344,
+          "top": 70.84375,
+          "bottom": 378.15625
+        },
+        "footerTop": 714,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "scenes": [
+      {
+        "id": "departure",
+        "story": {
+          "index": 0,
+          "revision": 0,
+          "explicitlySelected": false,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.7,
+          "unreadable": 0,
+          "required": 3,
+          "id": "departure",
+          "chapter": 0,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": false,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 27.031584373139943,
+          "top": 624.5928516978717,
+          "right": 401.19626938357595,
+          "bottom": 740.6220604684303
+        },
+        "pose": {
+          "x": 50,
+          "y": 16.630901287553648,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "departure",
+          "opacity": 1,
+          "clearance": 364.59285169787165,
+          "bounds": [
+            {
+              "name": "landmark",
+              "left": 7,
+              "right": 425,
+              "top": 65,
+              "bottom": 260
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 16,
+          "right": 414,
+          "top": 70.8125,
+          "bottom": 239.1875
+        },
+        "footerTop": 846,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      },
+      {
+        "id": "months",
+        "story": {
+          "index": 13,
+          "revision": 1,
+          "explicitlySelected": true,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.55,
+          "unreadable": 0,
+          "required": 4,
+          "id": "months",
+          "chapter": 7,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": true,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 161.94474543744005,
+          "top": 462.8615402396464,
+          "right": 275.0316767811796,
+          "bottom": 534.3059370675293
+        },
+        "pose": {
+          "x": 50,
+          "y": 22.317596566523605,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "months",
+          "opacity": 1,
+          "clearance": 120.56154023964643,
+          "bounds": [
+            {
+              "name": "landmark",
+              "left": 38.20000000000002,
+              "right": 422.4,
+              "top": 86.44999999999999,
+              "bottom": 342.29999999999995
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 45.84999084472656,
+          "right": 384.1499786376953,
+          "top": 91.390625,
+          "bottom": 324.609375
+        },
+        "footerTop": 846,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      },
+      {
+        "id": "crew-0",
+        "story": {
+          "index": 18,
+          "revision": 2,
+          "explicitlySelected": true,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.6498999999999998,
+          "unreadable": 0,
+          "required": 5,
+          "id": "crew-0",
+          "chapter": 9,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": false,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 163.14134847476464,
+          "top": 469.7857702829177,
+          "right": 266.11043565333586,
+          "bottom": 498.08044640320685
+        },
+        "pose": {
+          "x": 50,
+          "y": 24.248927038626608,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "crew-0",
+          "opacity": 1,
+          "clearance": 67.78577028291772,
+          "bounds": [
+            {
+              "name": "chapter label",
+              "left": 9,
+              "right": 159,
+              "top": 67,
+              "bottom": 91
+            },
+            {
+              "name": "portrait",
+              "left": 9,
+              "right": 162,
+              "top": 141,
+              "bottom": 337
+            },
+            {
+              "name": "crew text",
+              "left": 160,
+              "right": 421,
+              "top": 91,
+              "bottom": 402
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 16,
+          "right": 414,
+          "top": 70.8671875,
+          "bottom": 381.1328125
+        },
+        "footerTop": 846,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      },
+      {
+        "id": "landing",
+        "story": {
+          "index": 24,
+          "revision": 3,
+          "explicitlySelected": true,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.7834000000000007,
+          "unreadable": 0,
+          "required": null,
+          "id": "landing",
+          "chapter": 10,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": false,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 164.16491496662493,
+          "top": 453.87834035660813,
+          "right": 265.0747073410214,
+          "bottom": 504.53155869720047
+        },
+        "pose": {
+          "x": 50,
+          "y": 26.01931330472103,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "landing",
+          "opacity": 1,
+          "clearance": 31.878340356608135,
+          "bounds": [
+            {
+              "name": "landmark",
+              "left": 7,
+              "right": 425,
+              "top": 65,
+              "bottom": 422
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 16,
+          "right": 414,
+          "top": 70.890625,
+          "bottom": 414.109375
+        },
+        "footerTop": 846,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 844,
+    "height": 390,
+    "scenes": [
+      {
+        "id": "departure",
+        "story": {
+          "index": 0,
+          "revision": 0,
+          "explicitlySelected": false,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.6166000000000004,
+          "unreadable": 0,
+          "required": 3,
+          "id": "departure",
+          "chapter": 0,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": false,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 491.6237956776569,
+          "top": 260.05393282633844,
+          "right": 685.3771572795307,
+          "bottom": 318.9898151209016
+        },
+        "pose": {
+          "x": 27,
+          "y": 31.923076923076923,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "departure",
+          "opacity": 1,
+          "clearance": 61.05393282633844,
+          "bounds": [
+            {
+              "name": "landmark",
+              "left": 20.379999999999995,
+              "right": 437.38,
+              "top": 65,
+              "bottom": 199
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 29.5440673828125,
+          "right": 426.2159423828125,
+          "top": 70.890625,
+          "bottom": 178.109375
+        },
+        "footerTop": 304,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      },
+      {
+        "id": "months",
+        "story": {
+          "index": 13,
+          "revision": 1,
+          "explicitlySelected": true,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.7166999999999999,
+          "unreadable": 0,
+          "required": 4,
+          "id": "months",
+          "chapter": 7,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": false,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 516.5940525227344,
+          "top": 185.24691249603038,
+          "right": 567.4452667399812,
+          "bottom": 212.53499032034262
+        },
+        "pose": {
+          "x": 27,
+          "y": 45.51282051282051,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "months",
+          "opacity": 1,
+          "clearance": 44.21405252273439,
+          "bounds": [
+            {
+              "name": "landmark",
+              "left": 20.379999999999995,
+              "right": 472.38,
+              "top": 65,
+              "bottom": 305
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 29.5440673828125,
+          "right": 426.2159423828125,
+          "top": 71.0703125,
+          "bottom": 283.9296875
+        },
+        "footerTop": 304,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      },
+      {
+        "id": "crew-0",
+        "story": {
+          "index": 18,
+          "revision": 2,
+          "explicitlySelected": true,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.8001000000000006,
+          "unreadable": 0,
+          "required": 5,
+          "id": "crew-0",
+          "chapter": 9,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": false,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 503.97088015620983,
+          "top": 193.00432091408263,
+          "right": 557.3625097689863,
+          "bottom": 207.963039002028
+        },
+        "pose": {
+          "x": 27,
+          "y": 44.87179487179487,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "crew-0",
+          "opacity": 1,
+          "clearance": 49.590880156209835,
+          "bounds": [
+            {
+              "name": "chapter label",
+              "left": 1.3799999999999955,
+              "right": 151.38,
+              "top": 67,
+              "bottom": 91
+            },
+            {
+              "name": "portrait",
+              "left": 23.379999999999995,
+              "right": 147.38,
+              "top": 105,
+              "bottom": 263
+            },
+            {
+              "name": "crew text",
+              "left": 167.38,
+              "right": 454.38,
+              "top": 83,
+              "bottom": 299
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 8.4425048828125,
+          "right": 447.3175048828125,
+          "top": 71.03125,
+          "bottom": 278.96875
+        },
+        "footerTop": 304,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      },
+      {
+        "id": "landing",
+        "story": {
+          "index": 24,
+          "revision": 3,
+          "explicitlySelected": true,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.783199999999999,
+          "unreadable": 0,
+          "required": null,
+          "id": "landing",
+          "chapter": 10,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": false,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 503.2655068027818,
+          "top": 183.54647807744604,
+          "right": 550.165260336139,
+          "bottom": 211.28679402449163
+        },
+        "pose": {
+          "x": 27,
+          "y": 46.92307692307692,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "landing",
+          "opacity": 1,
+          "clearance": 65.88550680278178,
+          "bounds": [
+            {
+              "name": "landmark",
+              "left": 20.379999999999995,
+              "right": 437.38,
+              "top": 65,
+              "bottom": 303
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 29.5440673828125,
+          "right": 426.2159423828125,
+          "top": 71.078125,
+          "bottom": 294.921875
+        },
+        "footerTop": 304,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      }
+    ],
+    "errors": []
+  },
+  {
+    "width": 768,
+    "height": 1024,
+    "scenes": [
+      {
+        "id": "departure",
+        "story": {
+          "index": 0,
+          "revision": 0,
+          "explicitlySelected": false,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.9333000000000005,
+          "unreadable": 0,
+          "required": 3,
+          "id": "departure",
+          "chapter": 0,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": false,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 176.3575383599954,
+          "top": 686.9316196591657,
+          "right": 590.3833036059619,
+          "bottom": 816.0133927012685
+        },
+        "pose": {
+          "x": 50,
+          "y": 17.431640625,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "departure",
+          "opacity": 1,
+          "clearance": 379.9316196591657,
+          "bounds": [
+            {
+              "name": "landmark",
+              "left": 55,
+              "right": 715,
+              "top": 65,
+              "bottom": 307
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 64,
+          "right": 704,
+          "top": 71.0234375,
+          "bottom": 285.9765625
+        },
+        "footerTop": 938,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      },
+      {
+        "id": "months",
+        "story": {
+          "index": 13,
+          "revision": 1,
+          "explicitlySelected": true,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.7000000000000002,
+          "unreadable": 0,
+          "required": 4,
+          "id": "months",
+          "chapter": 7,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": false,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 331.4190982627762,
+          "top": 498.9547963515909,
+          "right": 440.7727350681565,
+          "bottom": 565.5172190614047
+        },
+        "pose": {
+          "x": 50,
+          "y": 24.4140625,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "months",
+          "opacity": 1,
+          "clearance": 48.954796351590915,
+          "bounds": [
+            {
+              "name": "landmark",
+              "left": 55,
+              "right": 748,
+              "top": 65,
+              "bottom": 450
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 64,
+          "right": 704,
+          "top": 70.859375,
+          "bottom": 429.140625
+        },
+        "footerTop": 938,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      },
+      {
+        "id": "crew-0",
+        "story": {
+          "index": 18,
+          "revision": 2,
+          "explicitlySelected": true,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.8166999999999998,
+          "unreadable": 0,
+          "required": 5,
+          "id": "crew-0",
+          "chapter": 9,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": false,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 315.0761245957847,
+          "top": 530.8189666609425,
+          "right": 445.76031005601556,
+          "bottom": 567.0549935649725
+        },
+        "pose": {
+          "x": 50,
+          "y": 22.802734375,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "crew-0",
+          "opacity": 1,
+          "clearance": 125.81896666094246,
+          "bounds": [
+            {
+              "name": "chapter label",
+              "left": 57,
+              "right": 207,
+              "top": 67,
+              "bottom": 91
+            },
+            {
+              "name": "portrait",
+              "left": 57,
+              "right": 297,
+              "top": 91,
+              "bottom": 403
+            },
+            {
+              "name": "crew text",
+              "left": 295,
+              "right": 711,
+              "top": 101,
+              "bottom": 405
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 64,
+          "right": 704,
+          "top": 70.984375,
+          "bottom": 396.015625
+        },
+        "footerTop": 938,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      },
+      {
+        "id": "landing",
+        "story": {
+          "index": 24,
+          "revision": 3,
+          "explicitlySelected": true,
+          "phase": "hold",
+          "entrance": 1,
+          "exit": 0,
+          "readable": 0.8001000000000005,
+          "unreadable": 0,
+          "required": null,
+          "id": "landing",
+          "chapter": 10,
+          "total": 25,
+          "complete": true,
+          "fits": true,
+          "mediaReady": true,
+          "recovered": true,
+          "fullyReadable": true,
+          "opacity": 1
+        },
+        "aircraft": {
+          "left": 290.8839553913498,
+          "top": 565.3105864210037,
+          "right": 477.1792034538872,
+          "bottom": 604.4065418771003
+        },
+        "pose": {
+          "x": 50,
+          "y": 27.5390625,
+          "weight": 1,
+          "scale": 1,
+          "angle": 0,
+          "cue": 1,
+          "id": "landing",
+          "opacity": 1,
+          "clearance": 64.31058642100368,
+          "bounds": [
+            {
+              "name": "landmark",
+              "left": 55,
+              "right": 715,
+              "top": 65,
+              "bottom": 501
+            }
+          ]
+        },
+        "overflow": 0,
+        "content": {
+          "left": 64,
+          "right": 704,
+          "top": 70.90625,
+          "bottom": 493.09375
+        },
+        "footerTop": 938,
+        "imageReady": true,
+        "mobile": true,
+        "static": false
+      }
+    ],
+    "errors": []
+  }
+]

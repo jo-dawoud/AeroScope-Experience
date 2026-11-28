@@ -1,0 +1,78 @@
+[
+  {
+    "width": 1366,
+    "height": 768,
+    "story": {
+      "index": 18,
+      "revision": 1,
+      "explicitlySelected": true,
+      "phase": "hold",
+      "entrance": 1,
+      "exit": 0,
+      "readable": 0.35000000000000003,
+      "unreadable": 0,
+      "required": 5,
+      "id": "crew-0",
+      "chapter": 9,
+      "total": 25,
+      "complete": true,
+      "fits": true,
+      "mediaReady": true,
+      "recovered": true,
+      "fullyReadable": true,
+      "opacity": 1
+    },
+    "model": "A350",
+    "head": {
+      "left": 51.90625,
+      "right": 1314.09375,
+      "height": 77
+    },
+    "crew": {
+      "width": 860.578125
+    },
+    "roles": [
+      "Project Leader & Project Manager",
+      "SQL Contributor",
+      "Documentation & Presentation Lead"
+    ]
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "story": {
+      "index": 18,
+      "revision": 1,
+      "explicitlySelected": true,
+      "phase": "hold",
+      "entrance": 1,
+      "exit": 0,
+      "readable": 0.850000000000001,
+      "unreadable": 0,
+      "required": 5,
+      "id": "crew-0",
+      "chapter": 9,
+      "total": 25,
+      "complete": true,
+      "fits": true,
+      "mediaReady": true,
+      "recovered": true,
+      "fullyReadable": true,
+      "opacity": 1
+    },
+    "model": "A350",
+    "head": {
+      "left": 72.953125,
+      "right": 1847.046875,
+      "height": 77
+    },
+    "crew": {
+      "width": 1510
+    },
+    "roles": [
+      "Project Leader & Project Manager",
+      "SQL Contributor",
+      "Documentation & Presentation Lead"
+    ]
+  }
+]

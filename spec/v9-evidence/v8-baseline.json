@@ -1,0 +1,182 @@
+[
+  {
+    "width": 1366,
+    "height": 768,
+    "story": {
+      "index": 18,
+      "revision": 1,
+      "explicitlySelected": true,
+      "phase": "hold",
+      "entrance": 1,
+      "exit": 0,
+      "readable": 0.4331999999999998,
+      "unreadable": 0,
+      "required": 5,
+      "id": "crew-0",
+      "chapter": 9,
+      "total": 25,
+      "complete": true,
+      "fits": true,
+      "mediaReady": true,
+      "recovered": true,
+      "fullyReadable": true,
+      "opacity": 1
+    },
+    "aircraft": {
+      "left": 619.3122666132821,
+      "top": 461.0059602065751,
+      "right": 758.6516878291544,
+      "bottom": 548.6859401063709
+    },
+    "pose": {
+      "x": 50,
+      "y": 33.19247394485885,
+      "weight": 1,
+      "scale": 1,
+      "angle": 0,
+      "cue": 1,
+      "id": "crew-0",
+      "opacity": 1,
+      "clearance": 36.58776031005908,
+      "bounds": [
+        {
+          "name": "chapter label",
+          "left": 247.625,
+          "right": 367.625,
+          "top": 91.41819989651596,
+          "bottom": 110.16819989651596
+        },
+        {
+          "name": "portrait",
+          "left": 297.875,
+          "right": 533.375,
+          "top": 113.16819989651596,
+          "bottom": 420.668199896516
+        },
+        {
+          "name": "crew text",
+          "left": 665.375,
+          "right": 1118.375,
+          "top": 119.91819989651596,
+          "bottom": 424.418199896516
+        }
+      ]
+    },
+    "cover": {},
+    "head": {
+      "x": 51.90625,
+      "y": 0,
+      "width": 1262.1875,
+      "height": 77,
+      "top": 0,
+      "right": 1314.09375,
+      "bottom": 77,
+      "left": 51.90625
+    },
+    "crew": {
+      "x": 252.7109375,
+      "y": 94.28521728515625,
+      "width": 860.578125,
+      "height": 321.26953125,
+      "top": 94.28521728515625,
+      "right": 1113.2890625,
+      "bottom": 415.55474853515625,
+      "left": 252.7109375
+    },
+    "roles": [
+      "Project Leader & Project Manager",
+      "SQL Contributor",
+      "Documentation & Presentation Lead"
+    ]
+  },
+  {
+    "width": 1920,
+    "height": 1080,
+    "story": {
+      "index": 18,
+      "revision": 1,
+      "explicitlySelected": true,
+      "phase": "hold",
+      "entrance": 1,
+      "exit": 0,
+      "readable": 1.0166000000000004,
+      "unreadable": 0,
+      "required": 5,
+      "id": "crew-0",
+      "chapter": 9,
+      "total": 25,
+      "complete": true,
+      "fits": true,
+      "mediaReady": true,
+      "recovered": true,
+      "fullyReadable": true,
+      "opacity": 1
+    },
+    "aircraft": {
+      "left": 779.6295012303168,
+      "top": 769.291955680763,
+      "right": 1197.9356100957723,
+      "bottom": 880.0161237459778
+    },
+    "pose": {
+      "x": 50,
+      "y": 42.0177849356174,
+      "weight": 1,
+      "scale": 1,
+      "angle": 0,
+      "cue": 1,
+      "id": "crew-0",
+      "opacity": 1,
+      "clearance": 45.999878376095126,
+      "bounds": [
+        {
+          "name": "chapter label",
+          "left": 198,
+          "right": 358,
+          "top": 190.29207730466786,
+          "bottom": 215.29207730466786
+        },
+        {
+          "name": "portrait",
+          "left": 298,
+          "right": 680,
+          "top": 219.29207730466786,
+          "bottom": 720.2920773046678
+        },
+        {
+          "name": "crew text",
+          "left": 937,
+          "right": 1722,
+          "top": 228.29207730466786,
+          "bottom": 723.2920773046678
+        }
+      ]
+    },
+    "cover": {},
+    "head": {
+      "x": 72.953125,
+      "y": 0,
+      "width": 1774.09375,
+      "height": 77,
+      "top": 0,
+      "right": 1847.046875,
+      "bottom": 77,
+      "left": 72.953125
+    },
+    "crew": {
+      "x": 205,
+      "y": 194.2900390625,
+      "width": 1510,
+      "height": 519,
+      "top": 194.2900390625,
+      "right": 1715,
+      "bottom": 713.2900390625,
+      "left": 205
+    },
+    "roles": [
+      "Project Leader & Project Manager",
+      "SQL Contributor",
+      "Documentation & Presentation Lead"
+    ]
+  }
+]
