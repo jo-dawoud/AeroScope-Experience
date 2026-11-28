@@ -81,7 +81,7 @@ try {
       if (accelerate) {
         function start() {
           const timer = setInterval(() => root.dispatchEvent(new WheelEvent("wheel", { deltaY: 210, cancelable: true, bubbles: true })), 140);
-          setTimeout(() => clearInterval(timer), 80000);
+          setTimeout(() => clearInterval(timer), 58000);
         }
         root.querySelector(".silent-v3").addEventListener("click", start, { once: true });
       }

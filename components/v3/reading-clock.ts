@@ -1,5 +1,5 @@
-export const ENTER_SECONDS = 0.43;
-export const EXIT_SECONDS = 0.38;
+export const ENTER_SECONDS = 0.32;
+export const EXIT_SECONDS = 0.3;
 
 type Phase = "enter" | "hold" | "exit";
 

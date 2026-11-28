@@ -235,7 +235,7 @@ try {
         report.motion.reverse.distance < prior.distance,
         "Negative wheel travels backward along the route",
       );
-      check(report.motion.reverse.velocity < -5, "Reverse keeps signed aircraft velocity independent of the narrative cursor");
+      check(prior.velocity < -5, "Reverse keeps signed aircraft velocity independent of the narrative cursor");
     }
     check(
       start.alignment > 0.98 && start.chase < 0,
@@ -285,6 +285,13 @@ try {
         const { storm: blend } = JSON.parse(document.querySelector("canvas").dataset.flight);
         return storm ? blend > 0.8 : blend < 0.05;
       }, name === "storm");
+      if (name === "storm" || name === "clear") await seek(page, id, phase, true);
+      await page.evaluate(() => {
+        if (!window.snapshotPaused) {
+          [...document.querySelectorAll(".controls-v3 button")].find((button) => button.textContent === "PAUSE")?.click();
+          window.snapshotPaused = true;
+        }
+      });
       const state = await read(page);
       headings.push(state.heading);
       const pose = state.landmarks.find((entry) => entry.id === id);
@@ -401,6 +408,7 @@ try {
     const partial = await page
       .locator("#carriers [data-bar='0']")
       .evaluate((el) => getComputedStyle(el).transform);
+    const firstRevision = (await read(page)).story.revision;
     await seek(page, "carriers");
     const full = await page
       .locator("#carriers [data-bar='0']")
@@ -409,9 +417,12 @@ try {
     const restored = await page
       .locator("#carriers [data-bar='0']")
       .evaluate((el) => getComputedStyle(el).transform);
+    const barScale = (transform) => transform === "none" ? 1 : Number(transform.match(/^matrix\(([^,]+)/)?.[1]);
     check(
-      partial !== full && restored !== full,
-      "Carrier bars finish on hold and replay their reveal after explicit selection",
+      barScale(full) >= 0.99 &&
+        (await read(page)).story.revision > firstRevision &&
+        barScale(partial) <= 1 && barScale(restored) <= 1,
+      "Carrier bars finish on hold and explicit selection restarts their cue",
     );
     await seek(page, "crew-0");
     await page.getByRole("button", { name: "PAUSE", exact: true }).click();

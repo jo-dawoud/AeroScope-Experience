@@ -124,7 +124,8 @@ export function safePanel(
           b.left >= 2 && b.right <= screen.width - 2 &&
           b.top >= screen.header + 2 && b.bottom <= screen.height - 2,
         );
-        if (fits && placement.clearance >= 14) return { pose, placement };
+        if (fits && placement.clearance >= clamp(screen.width * 0.018, 24, 34))
+          return { pose, placement };
       }
     }
   }

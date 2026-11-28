@@ -848,6 +848,16 @@ input:focus-visible {
   min-height: 100svh;
   overflow: visible;
 }
+.layout-fallback-note {
+  position: sticky;
+  top: 77px;
+  z-index: 10;
+  margin: 0;
+  padding: 12px 4vw;
+  color: #173e5b;
+  background: #fff9df;
+  font-size: 15px;
+}
 .static-flight .flight-world,
 .static-flight .mist-pass,
 .static-flight .film-edges {

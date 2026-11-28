@@ -262,6 +262,7 @@ export default function Flight({
     [activeChapter, setActiveChapter] = useState(0);
   const [panel, setPanel] = useState<Drawer>("route");
   const [audioIssue, setAudioIssue] = useState(false);
+  const [layoutIssue, setLayoutIssue] = useState(false);
 
   function changeSound(enable: boolean) {
     muted.current = !enable;
@@ -672,6 +673,15 @@ export default function Flight({
       const mediaReady = (document.fonts.status === "loaded" || recovered) && images[index].every(imageReady);
       const fullyReadable = worldVisible && frame.phase === "hold" &&
         complete && opacity >= 0.9 && fits && mediaReady && composition.clearance > 0;
+      if (worldVisible && !frozen && frame.phase === "hold" &&
+          frame.unreadable >= 3 && !fullyReadable) {
+        // A broken image or an impossible viewport must expose the complete
+        // readable journey instead of leaving the aircraft alone forever.
+        storedContextLost = true;
+        setLayoutIssue(true);
+        accessibleFallback();
+        return;
+      }
       const readable = worldVisible && !frozen
         ? reading.advance(delta, fullyReadable)
         : frame.readable;
@@ -790,6 +800,11 @@ export default function Flight({
       className={`aeroscope ${fallback ? "static-flight" : ""} ${opened ? "is-open" : ""}`}
     >
       <canvas className="flight-world" ref={canvas} aria-hidden="true" />
+      {layoutIssue && (
+        <p className="layout-fallback-note" role="status">
+          The flight layout could not fit this screen. The complete readable journey is shown below.
+        </p>
+      )}
       <div className="mist-pass" aria-hidden="true" />
       <div className="film-edges" aria-hidden="true" />
       <header className="flight-head">

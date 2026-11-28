@@ -44,6 +44,17 @@ try {
   ]);
   assert.ok(result.detail.includes("Project coordination"));
   console.log("Forced font readiness failure recovered with the full leader scene visible and clear of the aircraft.");
+  await page.evaluate(() => {
+    Object.defineProperty(document.fonts, "status", { configurable: true, get: () => "loaded" });
+    Object.defineProperty(document.querySelector("#crew-0 img"), "naturalWidth", { configurable: true, get: () => 0 });
+  });
+  const rail = page.getByRole("slider", { name: "Story progress" });
+  await rail.fill("17");
+  await rail.fill("18");
+  await page.waitForFunction(() => document.querySelector("main").classList.contains("static-flight"), null, { timeout: 20000 });
+  assert.match(await page.getByRole("status").textContent(), /complete readable journey/);
+  assert.equal(await page.locator("#crew-0 [data-role]").count(), 3);
+  console.log("Unrecoverable image readiness exposes a readable journey and a visible error instead of stalling.");
 } finally {
   await browser.close();
 }
