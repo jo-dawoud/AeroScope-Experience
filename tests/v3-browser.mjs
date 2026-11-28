@@ -62,28 +62,54 @@ const read = (page) =>
 const wait = async (page, condition, arg, timeout = 24000) =>
   page.waitForFunction(condition, arg, { timeout });
 async function seek(page, id, phase = "hold", reset = false) {
-  const current = (await read(page)).story;
-  let accents;
-  if (current.id !== id || reset || (phase === "enter" && current.phase !== "enter") ||
-    (current.phase === "exit" && phase !== "exit")) {
-    accents = await page.locator(selectors.rail).evaluate((rail, id) => {
+  const accents = await page.locator(selectors.rail).evaluate((rail, { id, phase, reset }) => {
+    const canvas = document.querySelector("canvas");
+    const control = (text) => [...document.querySelectorAll(".controls-v3 button")].find((button) => button.textContent === text);
+    const current = JSON.parse(canvas.dataset.flight);
+    if (window.snapshotPaused) {
+      control("RESUME")?.click();
+      window.snapshotPaused = false;
+    }
+    // A browser can pass an entire short transition between automation calls.
+    // Park the actual rendered frame with the same Pause control as a visitor.
+    if (phase !== "hold") {
+      const snapshot = () => {
+        const { story } = JSON.parse(canvas.dataset.flight);
+        if (story.id === id && story.phase === phase && story.opacity > 0.06) {
+          control("PAUSE")?.click();
+          window.snapshotPaused = true;
+        } else requestAnimationFrame(snapshot);
+      };
+      requestAnimationFrame(snapshot);
+    }
+    const select = current.story.id !== id || reset ||
+      (phase === "enter" && current.story.phase !== "enter") ||
+      (current.story.phase === "exit" && phase !== "exit");
+    if (select) {
       const index = [...document.querySelectorAll(".world-typography .landmark")].findIndex((element) => element.id === id);
-      const { audio } = JSON.parse(document.querySelector("canvas").dataset.flight);
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(rail, String(index));
-      rail.dispatchEvent(new Event("input", { bubbles: true }));
-      return audio?.accents;
-    }, id);
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      const moveThumb = (scene) => {
+        set.call(rail, String(scene));
+        rail.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      if (Number(rail.value) === index) moveThumb(index === 0 ? 1 : index - 1);
+      moveThumb(index);
+    }
+    return current.audio?.accents;
+  }, { id, phase, reset });
+  try {
+    await wait(page, ({ id, phase }) => {
+      const { story } = JSON.parse(document.querySelector("canvas").dataset.flight);
+      if (story.id !== id || story.phase !== phase) return false;
+      return phase === "hold" ? story.fullyReadable : window.snapshotPaused;
+    }, { id, phase }, 42000);
+  } catch (error) {
+    throw new Error(`Could not capture ${id}/${phase}. Current scene: ${JSON.stringify((await read(page)).story)}`, { cause: error });
   }
-  await wait(page, ({ id, phase }) => {
-    const { story } = JSON.parse(document.querySelector("canvas").dataset.flight);
-    if (story.id !== id || story.phase !== phase) return false;
-    if (phase === "enter") return story.opacity > 0.06;
-    if (phase === "exit") return story.opacity > 0.03;
-    return story.fullyReadable;
-  }, { id, phase }, 42000);
   return accents;
 }
 async function capture(page, name) {
+  if (process.env.QA_NO_SCREENSHOTS === "1") return;
   await page.screenshot({
     path: `${out}/${name}.jpg`,
     quality: 90,
@@ -405,12 +431,21 @@ try {
     await delay(800);
     const stillHidden = await read(page);
     check(stillHidden.distance === hidden.distance && stillHidden.story.readable === hidden.story.readable, "Hidden tab freezes both clocks");
-    await page.evaluate(() => {
+    const firstVisibleCredit = await page.evaluate(() => {
+      const canvas = document.querySelector("canvas");
+      const before = JSON.parse(canvas.dataset.flight).story.readable;
       Reflect.deleteProperty(document, "hidden");
       document.dispatchEvent(new Event("visibilitychange"));
+      return new Promise((resolve) => {
+        const frame = () => {
+          const current = JSON.parse(canvas.dataset.flight).story.readable;
+          if (current > before) resolve(current - before);
+          else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      });
     });
-    await wait(page, (elapsed) => JSON.parse(document.querySelector("canvas").dataset.flight).story.readable > elapsed, hidden.story.readable);
-    check((await read(page)).story.readable - hidden.story.readable < 0.8, "Visibility restoration does not credit hidden time");
+    check(firstVisibleCredit <= 0.30001, "Visibility restoration does not credit hidden time");
     await page.getByRole("button", { name: "EVIDENCE & SOURCES" }).click();
     const modal = await read(page);
     await delay(360);
