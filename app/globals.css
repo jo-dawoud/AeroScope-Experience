@@ -1166,34 +1166,3 @@ input:focus-visible {
   .aeroscope:not(.static-flight) .crew-v3 {width:82vw}
   .aeroscope:not(.static-flight) .portrait-frame {height:36vh;width:auto}
 }
-
-/* Landscape flight: a wide, genuine gap lets the aircraft fly between
-   the portrait and its accompanying copy. Portrait mobile keeps its layout. */
-@media (orientation: landscape) {
-  .aeroscope:not(.static-flight) .crew-v3 {
-    width: min(94vw, 1800px);
-  }
-  .aeroscope:not(.static-flight) .portrait-stage,
-  .aeroscope:not(.static-flight) .crew-v3[data-side="1"] .portrait-stage {
-    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
-    gap: 36vw;
-  }
-  .aeroscope:not(.static-flight) .portrait-frame {
-    height: min(43vh, 440px);
-    width: auto;
-    max-width: 100%;
-  }
-  .aeroscope:not(.static-flight) .portrait-type {
-    min-width: 0;
-    overflow-wrap: break-word;
-  }
-  .aeroscope:not(.static-flight) .portrait-type h2 {
-    font-size: clamp(28px, 4.4vw, 88px);
-  }
-  .aeroscope:not(.static-flight) .crew-role {
-    font-size: clamp(14px,1.3vw,25px);
-  }
-  .aeroscope:not(.static-flight) .crew-detail {
-    font-size: clamp(13px,1.14vw,23px);
-  }
-}

@@ -1,17 +1,10 @@
 import * as T from "three";
 
-export type WallRegion = {x:number; y:number; width:number; height:number};
-export type WallLayout = {
-  width: number; height: number;
-  regions?: WallRegion[];
-  gap?: {x:number; y:number; width:number};
-};
-export type AircraftRect = {left:number; right:number; top:number; bottom:number};
+export type WallLayout = { width: number; height: number };
 export type Wall = {
   matrix: T.Matrix4;
   width: number;
   height: number;
-  regions: WallRegion[];
 };
 
 // Set each wall once using a reference camera at its reading waypoint.
@@ -24,43 +17,29 @@ export function placeWall(
   side: number,
   crew: boolean,
   depth: number,
-  aircraft?: AircraftRect,
+  aircraftTop = Infinity,
 ): Wall {
   reference.updateMatrixWorld();
   const {width: w, height: h} = viewport;
   const portrait = w < h;
   const margin = Math.min(24, w * .043);
   const top = header + 12;
-  const beside = !portrait && !!aircraft;
-  const bottom = beside ? h-header-12 : h*(portrait?.49:.47);
-  const aircraftX = aircraft ? (aircraft.left+aircraft.right)/2 : w/2;
-  const aircraftY = aircraft ? (aircraft.top+aircraft.bottom)/2 : (top+bottom)/2;
-  let screenX:number, screenY:number, fit:number;
-  if (beside && crew && layout.gap) {
-    // Photo and text are two occupied regions on one fixed plane. Anchor
-    // their empty corridor to the jet's projected centre at the reading point.
-    const gap=layout.gap;
-    fit=Math.min(1,
-      (aircraftX-margin)/Math.max(1,gap.x),
-      (w-margin-aircraftX)/Math.max(1,layout.width-gap.x),
-      (aircraftY-top)/Math.max(1,gap.y),
-      (bottom-aircraftY)/Math.max(1,layout.height-gap.y));
-    fit=Math.max(.05,fit);
-    screenX=aircraftX-gap.x*fit;
-    screenY=aircraftY-gap.y*fit;
-  } else {
-    // Other desktop walls occupy the free side of the aircraft at its height.
-    // In portrait keep the upper composition so the text stays readable.
-    const left=beside&&!crew&&side>0 ? Math.min(w*.74,aircraft!.right+w*.018) : margin;
-    const right=beside&&!crew&&side<0 ? Math.max(w*.26,aircraft!.left-w*.018) : w-margin;
-    const maxWidth=(right-left)*(crew?.94:portrait?.91:1);
-    fit=Math.min(1,maxWidth/layout.width,Math.max(1,bottom-top)/layout.height);
-    const hw=layout.width*fit/2,hh=layout.height*fit/2;
-    const desiredX=beside ? (crew?aircraftX:(left+right)/2) : w*(.5+side*(portrait?.025:crew?.08:.24));
-    const centerX=T.MathUtils.clamp(desiredX,left+hw,right-hw);
-    const centerY=T.MathUtils.clamp(beside?aircraftY:(top+bottom)/2,top+hh,bottom-hh);
-    screenX=centerX-hw; screenY=centerY-hh;
-  }
+  // Reserve a clear flight corridor beneath each wall, so the lower edge
+  // travels out of the viewport instead of crossing the optical axis.
+  const bottom = h * (portrait ? .49 : .47);
+  const maxWidth = (w - margin * 2) * (crew ? .82 : portrait ? .91 : .90);
+  const fit = Math.min(1, maxWidth / layout.width,
+    Math.max(1, bottom - top) / layout.height);
+  const hw = layout.width * fit / 2, hh = layout.height * fit / 2;
+  const centerX = T.MathUtils.clamp(w * (.5 + side * (portrait ? .025 : crew ? .08 : .24)),
+    margin + hw, w - margin - hw);
+  // Lower the whole composition together. Retain its original dimensions
+  // and leave a little clearance above the aircraft at the reading point.
+  const originalY = (top + bottom) / 2;
+  const drop = Math.max(0, Math.min(h * (portrait ? .045 : .105),
+    aircraftTop - 12 - originalY - hh));
+  const centerY = originalY + drop;
+  const screenX = centerX - hw, screenY = centerY - hh;
   const worldPerPx = 2 * depth * Math.tan(T.MathUtils.degToRad(reference.fov / 2)) / h;
   const origin = new T.Vector3((screenX - w/2)*worldPerPx,
     (h/2 - screenY)*worldPerPx, -depth).applyMatrix4(reference.matrixWorld);
@@ -68,7 +47,7 @@ export function placeWall(
   const axisY = new T.Vector3(0,-1,0).transformDirection(reference.matrixWorld).multiplyScalar(worldPerPx * fit);
   const normal = new T.Vector3().crossVectors(axisX,axisY).normalize();
   const matrix = new T.Matrix4().makeBasis(axisX,axisY,normal).setPosition(origin);
-  return {matrix, width:layout.width, height:layout.height, regions: layout.regions?.length ? layout.regions : [{x:0,y:0,width:layout.width,height:layout.height}]};
+  return {matrix, width:layout.width, height:layout.height};
 }
 
 type ClipPoint = {x:number; y:number; z:number; w:number};
@@ -117,18 +96,15 @@ export function projectWall(wall: Wall, camera: T.PerspectiveCamera, viewport: W
   const m = new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(wall.matrix);
   const a = m.elements;
   const {width:w,height:h} = viewport;
-  const occupied = wall.regions.some(r=>{
-    const corners=[[r.x,r.y],[r.x+r.width,r.y],[r.x+r.width,r.y+r.height],[r.x,r.y+r.height]].map(([x,y])=>({
-      x:a[0]*x+a[4]*y+a[12],
-      y:a[1]*x+a[5]*y+a[13],
-      z:a[2]*x+a[6]*y+a[14],
-      w:a[3]*x+a[7]*y+a[15],
-    }));
-    return intersectsViewport(corners);
-  });
-  // An empty corridor is not an obstacle: once both occupied regions
-  // have passed out of view, advance to the following wall.
-  if (!occupied) return null;
+  const corners = [[0,0],[wall.width,0],[wall.width,wall.height],[0,wall.height]].map(([x,y])=>({
+    x:a[0]*x+a[4]*y+a[12],
+    y:a[1]*x+a[5]*y+a[13],
+    z:a[2]*x+a[6]*y+a[14],
+    w:a[3]*x+a[7]*y+a[15],
+  }));
+  // Standard homogeneous side/near clipping. No far-distance reveal gate:
+  // distant walls shrink naturally with perspective.
+  if (!intersectsViewport(corners)) return null;
   const x=wall.width/2, y=wall.height/2;
   const z=a[3]*x+a[7]*y+a[15];
   // The plane's front is visible only when in front of the camera;

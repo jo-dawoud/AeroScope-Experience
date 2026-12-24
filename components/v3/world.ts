@@ -1,5 +1,5 @@
 import { RouteClock } from "./spatial";
-import { placeWall, projectWall, type Wall, type WallLayout, type AircraftRect } from "./walls";
+import { placeWall, projectWall, type Wall, type WallLayout } from "./walls";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -206,7 +206,7 @@ export async function createWorld(
       const crew=stop.crew?1:0, arrival=stop.arrival?1:0;
       // Match the normal chase composition at the reading marker,
       // then fix the plane's position and basis in world coordinates.
-      const trailing=(portrait?Math.max(83,40/reference.aspect):43)+arrival*14+crew*(portrait?9:20)+
+      const trailing=(portrait?Math.max(83,40/reference.aspect):43)+arrival*14+crew*9+
         (arrival?0: Math.min(12,Math.max(0,clock.cruise-IDLE_FOR_FOV)*.05));
       const rail=stop.side*.88;
       reference.position.copy(point).addScaledVector(direction,-trailing)
@@ -214,20 +214,19 @@ export async function createWorld(
       reference.position.y+=10.2+arrival*8;
       const aim=point.clone().addScaledVector(direction,24)
         .addScaledVector(side,portrait?0:5.7*rail*(1-.86*crew)-arrival*5.5);
-      aim.y+=portrait?17:2+arrival*6.5;
+      aim.y+=portrait?17:8.5+crew*4;
       reference.lookAt(aim);
       reference.updateMatrixWorld();
+      // Use the real normalized aircraft hull to bound the downward shift.
+      // Its reference position is fixed per waypoint, not tracked every frame.
       const pose=new T.Matrix4().lookAt(new T.Vector3(),direction,up).setPosition(point);
-      const box:AircraftRect={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
+      let aircraftTop=Infinity;
       for(const vertex of hull){
         const projected=vertex.clone().applyMatrix4(pose).project(reference);
-        const x=(1+projected.x)*viewportWidth/2,y=(1-projected.y)*viewportHeight/2;
-        box.left=Math.min(box.left,x); box.right=Math.max(box.right,x);
-        box.top=Math.min(box.top,y); box.bottom=Math.max(box.bottom,y);
+        aircraftTop=Math.min(aircraftTop,(1-projected.y)*viewportHeight/2);
       }
       const depth=stop.crew?185:145;
-      // Keep arrival's QR in its familiar reading position.
-      return placeWall(reference,layout,{width:viewportWidth,height:viewportHeight},header,stop.side,stop.crew,depth,stop.arrival?undefined:box);
+      return placeWall(reference,layout,{width:viewportWidth,height:viewportHeight},header,stop.side,stop.crew,depth,aircraftTop);
     });
   }
   const camera = new T.PerspectiveCamera(42, 1, 0.17, 1040);
@@ -497,7 +496,7 @@ export async function createWorld(
     const trailing =
       (camera.aspect < 1 ? Math.max(83,40/camera.aspect) : 43) +
       finish * 14 +
-      crew * (camera.aspect < 1 ? 9 : 20) +
+      crew * 9 +
       reverseLead +
       Math.min(12, Math.max(0, clock.speed - IDLE_FOR_FOV) * 0.05);
     chasePosition
@@ -509,7 +508,7 @@ export async function createWorld(
       .copy(p)
       .addScaledVector(tangent, 24)
       .addScaledVector(right, camera.aspect < 1 ? 0 : 5.7 * currentRail * (1 - 0.86 * crew) - finish * 5.5);
-    target.y += camera.aspect < 1 ? 17 : 2 + finish * 6.5;
+    target.y += camera.aspect < 1 ? 17 : 8.5 + crew * 4;
     if (entrance < 0.995) {
       // Connect the cover's three-quarter view to the chase rail in one camera move.
       const coverOffset = new T.Vector3()
