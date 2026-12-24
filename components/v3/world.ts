@@ -216,7 +216,7 @@ export async function createWorld(
         .addScaledVector(side,portrait?0:5.7*rail*(1-.86*crew)-arrival*5.5);
       aim.y+=portrait?17:8.5+crew*4;
       reference.lookAt(aim);
-      const depth=stop.crew?215:175;
+      const depth=stop.crew?185:145;
       return placeWall(reference,layout,{width:viewportWidth,height:viewportHeight},header,stop.side,stop.crew,depth);
     });
   }

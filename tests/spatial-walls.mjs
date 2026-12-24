@@ -30,3 +30,87 @@ for(const viewport of [{width:1366,height:768},{width:1920,height:1080},{width:3
  assert.deepEqual(wall.matrix.elements,fixedMatrix);
  console.log(viewport, "grows, passes view, reverses to identical pose");
 }
+
+import {selectWall} from "../components/v3/walls.ts";
+import {checkpoints,crewPositions,routePointCount} from "../components/v3/journey.ts";
+import {extendRoute} from "../components/v3/route-extension.ts";
+
+// Recreate the production route and chase framing without a graphics driver.
+const route = new T.CatmullRomCurve3(Array.from({length:routePointCount},(_,i)=>
+  new T.Vector3(137*Math.sin(i*.53),40+35*Math.sin(i*.46)+17*Math.sin(i*.89),-i*255)),false,"centripetal");
+route.arcLengthDivisions=9000;
+route.updateArcLengths();
+const path=extendRoute(route);
+const stops=[
+ ...Object.values(checkpoints).map((u,i)=>({u,side:i%2?1:-1,crew:false,arrival:u===1})),
+ ...crewPositions.map((u,i)=>({u,side:i%2?1:-1,crew:true,arrival:false})),
+].sort((a,b)=>a.u-b.u);
+const up=new T.Vector3(0,1,0);
+const cruise=path.length/98;
+for (const viewport of [{width:1366,height:768},{width:1920,height:1080},{width:390,height:844},{width:844,height:390}]){
+ const camera=new T.PerspectiveCamera(42,viewport.width/viewport.height,.17,1040);
+ const ref=camera.clone(), portrait=camera.aspect<1, header=viewport.width<900?50:77;
+ const stations=stops.map(s=>s.u*path.length);
+ function frame(distance,crew,arrival,rail,position,focus,speed=cruise){
+   const p=path.point(distance,new T.Vector3()), direction=path.tangent(distance,new T.Vector3());
+   const side=new T.Vector3().crossVectors(direction,up).normalize();
+   const trailing=(portrait?Math.max(83,40/camera.aspect):43)+arrival*14+crew*9+Math.min(12,Math.max(0,speed-32)*.05);
+   position.copy(p).addScaledVector(direction,-trailing).addScaledVector(side,portrait?0:6.8*rail*(1-.8*crew)-2.4);
+   position.y+=10.2+arrival*8;
+   focus.copy(p).addScaledVector(direction,24).addScaledVector(side,portrait?0:5.7*rail*(1-.86*crew)-arrival*5.5);
+   focus.y+=portrait?17:8.5+crew*4;
+ }
+ const focus=new T.Vector3(), chase=new T.Vector3(), aim=new T.Vector3();
+ const walls=stops.map((s,i)=>{
+   frame(stations[i],Number(s.crew),Number(s.arrival),s.side*.88,ref.position,focus,s.arrival?0:cruise);
+   ref.lookAt(focus);
+   const layout={width:viewport.width*(s.crew?.84:portrait?.89:.40),height:viewport.height*(s.crew?.50:.36)};
+   return placeWall(ref,layout,viewport,header,s.side,s.crew,s.crew?185:145);
+ });
+ const project=i=>projectWall(walls[i],camera,viewport);
+ for(let i=0;i<stops.length;i++){
+   const s=stops[i];
+   frame(stations[i],Number(s.crew),Number(s.arrival),s.side*.88,camera.position,focus,s.arrival?0:cruise);
+   camera.lookAt(focus);camera.updateMatrixWorld();
+   assert.equal(selectWall(walls.length,project)?.index,i,`reading point ${i}`);
+ }
+
+ let previous=-1, crew=0, arrival=0, rail=stops[0].side*.88, seen=new Set(), entryRatios=[];
+ const samples=[];
+ let distance=0;
+ for(let frameIndex=0;distance<=path.length;frameIndex++,distance=Math.min(path.length+1,distance+5)){
+   let index=0;
+   while(index<stations.length-1&&distance>=(stations[index]+stations[index+1])/2) index++;
+   const s=stops[index],dt=5/cruise;
+   crew+=(Number(s.crew)-crew)*(1-Math.exp(-2.6*dt));
+   arrival+=(Number(s.arrival)-arrival)*(1-Math.exp(-1.6*dt));
+   rail+=(s.side*.88-rail)*(1-Math.exp(-2.4*dt));
+   frame(distance,crew,arrival,rail,chase,aim);
+   if(frameIndex===0){camera.position.copy(chase);focus.copy(aim);}
+   else {camera.position.lerp(chase,1-Math.exp(-6.4*dt));focus.lerp(aim,1-Math.exp(-7.2*dt));}
+   camera.lookAt(focus);camera.updateMatrixWorld();
+   const selected=selectWall(walls.length,project);
+   if(selected){
+     assert.ok(selected.index>=previous,`wall reappeared forward: ${previous} → ${selected.index} @ ${distance}`);
+     if(selected.index!==previous){
+       assert.ok(previous<0||!project(previous)||selected.index===previous);
+       seen.add(selected.index);
+       if(previous>=0) {
+         const pose=selected.wall;
+         const nominalDepth=stops[selected.index].crew?185:145;
+         entryRatios.push(nominalDepth/pose.depth);
+       }
+       previous=selected.index;
+     }
+   }
+   if(frameIndex%15===0) samples.push({position:camera.position.clone(),quaternion:camera.quaternion.clone(),index:selected?.index??-1});
+ }
+ assert.equal(seen.size,stops.length,`missed walls: ${stops.map((_,i)=>i).filter(i=>!seen.has(i))}`);
+ assert.ok(Math.max(...entryRatios)<.8,`next wall appears too large: ${Math.max(...entryRatios)}`);
+ // Reversing the same camera path must replay the exact same visibility choices.
+ for(const sample of samples.reverse()){
+   camera.position.copy(sample.position);camera.quaternion.copy(sample.quaternion);camera.updateMatrixWorld();
+   assert.equal(selectWall(walls.length,project)?.index??-1,sample.index);
+ }
+ console.log(viewport,"25 sequential walls; largest relative entry size",Math.max(...entryRatios).toFixed(2));
+}

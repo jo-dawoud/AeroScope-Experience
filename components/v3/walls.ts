@@ -23,7 +23,9 @@ export function placeWall(
   const portrait = w < h;
   const margin = Math.min(24, w * .043);
   const top = header + 12;
-  const bottom = h * (portrait ? .54 : .52);
+  // Reserve a clear flight corridor beneath each wall, so the lower edge
+  // travels out of the viewport instead of crossing the optical axis.
+  const bottom = h * (portrait ? .49 : .47);
   const maxWidth = (w - margin * 2) * (crew ? .82 : portrait ? .91 : .90);
   const fit = Math.min(1, maxWidth / layout.width,
     Math.max(1, bottom - top) / layout.height);
@@ -40,6 +42,38 @@ export function placeWall(
   const normal = new T.Vector3().crossVectors(axisX,axisY).normalize();
   const matrix = new T.Matrix4().makeBasis(axisX,axisY,normal).setPosition(origin);
   return {matrix, width:layout.width, height:layout.height};
+}
+
+type ClipPoint = {x:number; y:number; z:number; w:number};
+
+// Clip the quadrilateral itself. A diagonally offscreen corner must not keep
+// an already-passed wall selected merely because its bounding box overlaps.
+function intersectsViewport(corners: ClipPoint[]): boolean {
+  let polygon = corners;
+  const planes = [
+    (p:ClipPoint)=>p.w+p.z,
+    (p:ClipPoint)=>p.w+p.x,
+    (p:ClipPoint)=>p.w-p.x,
+    (p:ClipPoint)=>p.w+p.y,
+    (p:ClipPoint)=>p.w-p.y,
+  ];
+  for (const plane of planes) {
+    if (polygon.length===0) return false;
+    if (polygon.every(p=>plane(p)>=0)) continue;
+    const clipped: ClipPoint[]=[];
+    for (let i=0; i<polygon.length; i++) {
+      const a=polygon[i], b=polygon[(i+1)%polygon.length];
+      const d=plane(a), e=plane(b);
+      if (d>=0) clipped.push(a);
+      if ((d>=0)!==(e>=0)) {
+        const t=d/(d-e);
+        clipped.push({x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t,
+          z:a.z+(b.z-a.z)*t, w:a.w+(b.w-a.w)*t});
+      }
+    }
+    polygon=clipped;
+  }
+  return polygon.length>=3;
 }
 
 export type ProjectedWall = {
@@ -64,10 +98,7 @@ export function projectWall(wall: Wall, camera: T.PerspectiveCamera, viewport: W
   }));
   // Standard homogeneous side/near clipping. No far-distance reveal gate:
   // distant walls shrink naturally with perspective.
-  if (corners.every(c=>c.w<=0) ||
-      corners.every(c=>c.x < -c.w) || corners.every(c=>c.x > c.w) ||
-      corners.every(c=>c.y < -c.w) || corners.every(c=>c.y > c.w) ||
-      corners.every(c=>c.z < -c.w)) return null;
+  if (!intersectsViewport(corners)) return null;
   const x=wall.width/2, y=wall.height/2;
   const z=a[3]*x+a[7]*y+a[15];
   // The plane's front is visible only when in front of the camera;
@@ -83,4 +114,16 @@ export function projectWall(wall: Wall, camera: T.PerspectiveCamera, viewport: W
     depth:z,
     scale: z>0? Math.hypot(a[0],a[1])*h/(2*z):0,
   };
+}
+
+
+// The route is ordered front to back. Only the first physically visible
+// wall is exposed; all later walls retain their fixed world positions.
+// No stage timer, opacity animation, or direction-specific reveal.
+export function selectWall(count:number, project:(index:number)=>ProjectedWall|null) {
+  for(let index=0; index<count; index++) {
+    const wall=project(index);
+    if (wall) return {index, wall};
+  }
+  return null;
 }

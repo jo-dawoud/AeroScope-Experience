@@ -5,6 +5,7 @@ import { createWorld } from "./world";
 import { createAmbience } from "./audio";
 import { clamp, smooth } from "./motion";
 import { clearance } from "./composition";
+import { selectWall } from "./walls";
 import {
   chapters,
   evidence,
@@ -178,6 +179,7 @@ export default function Flight({
       elapsed = 0,
       audioTicker = 0;
     let storedContextLost = false;
+    let presentedIndex: number | undefined;
     const element = main.current!;
     const scenes = Array.from(
       list.current!.querySelectorAll<HTMLElement>(".landmark"),
@@ -219,7 +221,7 @@ export default function Flight({
       const delta =
         event.deltaY *
         (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 560 : 1);
-      world.current?.clock.wheel(delta);
+      world.current?.clock.wheel(delta, presentedIndex);
     };
     const onKey = (event: KeyboardEvent) => {
       if (
@@ -242,6 +244,7 @@ export default function Flight({
         }
         world.current.clock.wheel(
           ["ArrowDown", "PageDown"].includes(event.key) ? 170 : -170,
+          presentedIndex,
         );
       }
     };
@@ -262,7 +265,7 @@ export default function Flight({
         return;
       event.preventDefault();
       const y = event.touches[0].clientY;
-      world.current?.clock.wheel((touchY - y) * 4);
+      world.current?.clock.wheel((touchY - y) * 4, presentedIndex);
       touchY = y;
     };
     function visibility() {
@@ -348,7 +351,9 @@ export default function Flight({
         ? Number(intro.current.style.opacity || 1)
         : 0;
       const sample = engine.draw(dt, live.current, coverOpacity > 0.01);
-      const index = engine.clock.index;
+      const selected = selectWall(scenes.length, engine.project);
+      const index = selected?.index ?? engine.clock.index;
+      presentedIndex = index;
       const landmark = landmarks[index];
       const composeStart = debug ? performance.now() : 0;
       const aircraft = sample.aircraftBounds;
@@ -394,21 +399,20 @@ export default function Flight({
       }
       const painted = [];
       const next = new Set<number>();
-      // All walls exist throughout the journey. The camera frustum alone
-      // decides which walls are visible, including when flying backwards.
-      for (let i=0; i<scenes.length; i++) {
-        const wall = engine.project(i);
-        if (!wall) continue;
+      // Only one physically visible wall is exposed at a time. The next
+      // wall remains at its original world position until this one exits.
+      if (selected) {
+        const {index:i, wall} = selected;
         const scene = scenes[i];
         if (!visible.has(i)) {
           scene.style.visibility = "visible";
           scene.style.opacity = "1";
         }
-        const layer = wall.depth > 0 && wall.depth < 650 ? "transform" : "auto";
+        const layer = "transform";
         if (scene.style.willChange !== layer) scene.style.willChange = layer;
         scene.style.transform = wall.transform;
         scene.style.zIndex=String(Math.max(1,Math.round(12000-wall.depth)));
-        const inert = !worldVisible || i!==index;
+        const inert = !worldVisible;
         if (scene.inert !== inert) scene.inert = inert;
         next.add(i);
         if(debug) painted.push({id:landmarks[i].id,x:wall.x,y:wall.y,scale:wall.scale,depth:wall.depth,opacity:1});

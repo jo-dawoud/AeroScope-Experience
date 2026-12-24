@@ -40,13 +40,13 @@ export class RouteClock {
     this.distance = this.hold = 0;
     this.speed = this.cruise;
   }
-  wheel(delta: number) {
+  wheel(delta: number, presentedIndex?: number) {
     if (!Number.isFinite(delta) || !delta) return;
     this.hold = 0;
     if (delta < 0) {
       // One deliberate reverse gesture reaches the preceding reading point.
       // Further input can continue through earlier stations.
-      const i = this.index;
+      const i = presentedIndex ?? this.index;
       const target = this.stations[Math.max(0,i-1)];
       this.reverseTo = Math.min(this.reverseTo ?? this.distance, target);
       this.speed = Math.min(this.speed, 0);

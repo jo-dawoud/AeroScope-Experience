@@ -37,4 +37,11 @@ for(const hz of [15,30,60,120]){
  c.advance(.05);
  assert.ok(c.distance>at);
 }
-console.log("25 stops, cruise, reverse, seek and direction changes passed");
+const visibleClock=new RouteClock(8597,stops,1);
+visibleClock.seek(7);
+visibleClock.distance+=50;
+visibleClock.wheel(-120,8);
+for(let i=0;i<120;i++) visibleClock.advance(1/60);
+assert.equal(visibleClock.index,7);
+assert.equal(visibleClock.distance,visibleClock.stations[7]);
+console.log("25 stops, cruise, reverse, seek, visible-wall navigation and direction changes passed");
