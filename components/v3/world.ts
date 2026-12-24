@@ -1,8 +1,9 @@
+import { RouteClock } from "./spatial";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { ConvexHull } from "three/addons/math/ConvexHull.js";
-import { FlightClock, clamp, damp, smooth } from "./motion";
+import { clamp, damp, smooth } from "./motion";
 import type { ScreenRect } from "./composition";
 import { checkpoints as stops, routePointCount } from "./journey";
 import { extendRoute } from "./route-extension";
@@ -73,6 +74,7 @@ export type FlightSample = {
 export async function createWorld(
   canvas: HTMLCanvasElement,
   onLoad: (percent: number) => void,
+  stopsOnRoute: Atmosphere[],
 ) {
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -185,7 +187,16 @@ export async function createWorld(
   route.arcLengthDivisions = 9000;
   route.updateArcLengths();
   const flightPath = extendRoute(route);
-  const clock = new FlightClock(flightPath.length, true);
+  const clock = new RouteClock(flightPath.length, stopsOnRoute.map(stop => stop.u));
+  // Fixed world-space billboards. Recompose only when the viewport changes.
+  const anchors = clock.stations.map(() => new T.Vector3());
+  const clip = new T.Vector3();
+  function project(index: number) {
+    clip.copy(anchors[index]).applyMatrix4(camera.matrixWorldInverse);
+    const depth = -clip.z;
+    clip.applyMatrix4(camera.projectionMatrix);
+    return { x: (1+clip.x)/2, y: (1-clip.y)/2, depth };
+  }
   const camera = new T.PerspectiveCamera(42, 1, 0.17, 1040);
   const viewFocus = new T.Vector3(),
     chasePosition = new T.Vector3();
@@ -407,7 +418,7 @@ export async function createWorld(
     dt: number,
     live: boolean,
     keepCoverFraming: boolean,
-    story: Atmosphere,
+
   ): FlightSample {
     if (live) {
       const steps = Math.max(1, Math.ceil(dt / 0.03));
@@ -415,12 +426,13 @@ export async function createWorld(
       elapsed += dt;
     }
     entrance = damp(entrance, live && !keepCoverFraming ? 1 : 0, 1.7, dt);
+    const story = stopsOnRoute[clock.index];
     const u = clock.distance / clock.length;
     flightPath.point(clock.distance, p);
     flightPath.tangent(clock.distance, tangent);
     flightPath.tangent(clock.distance + clock.length * 0.006, later);
     right.crossVectors(tangent, up).normalize();
-    storyAir = damp(storyAir, story.u, 2.7, dt);
+    storyAir = u;
     crew = damp(crew, story.crew ? 1 : 0, 2.6, dt);
     finish = damp(finish, story.arrival ? 1 : 0, 1.6, dt);
     const storm =
@@ -450,7 +462,7 @@ export async function createWorld(
     // the chase position backward by its damping lag to keep the whole jet in view.
     const reverseLead = reverseSpeed / 6.4 + 7 * smooth(15, 75, reverseSpeed);
     const trailing =
-      43 +
+      (camera.aspect < 1 ? Math.max(83,40/camera.aspect) : 43) +
       finish * 14 +
       crew * 9 +
       reverseLead +
@@ -458,19 +470,20 @@ export async function createWorld(
     chasePosition
       .copy(p)
       .addScaledVector(tangent, -trailing)
-      .addScaledVector(right, 6.8 * currentRail * (1 - 0.8 * crew) - 2.4);
+      .addScaledVector(right, camera.aspect < 1 ? 0 : 6.8 * currentRail * (1 - 0.8 * crew) - 2.4);
     chasePosition.y += 10.2 + finish * 8;
     target
       .copy(p)
       .addScaledVector(tangent, 24)
-      .addScaledVector(right, 5.7 * currentRail * (1 - 0.86 * crew) - finish * 5.5);
-    target.y += 7.2 + crew * 7;
+      .addScaledVector(right, camera.aspect < 1 ? 0 : 5.7 * currentRail * (1 - 0.86 * crew) - finish * 5.5);
+    target.y += camera.aspect < 1 ? 17 : 8.5 + crew * 4;
     if (entrance < 0.995) {
       // Connect the cover's three-quarter view to the chase rail in one camera move.
       const coverOffset = new T.Vector3()
         .copy(p)
         .addScaledVector(tangent, -28)
         .addScaledVector(right, 34);
+      if (camera.aspect < 1) coverOffset.sub(p).normalize().multiplyScalar(45/camera.aspect).add(p);
       coverOffset.y += 9;
       chasePosition.lerp(coverOffset, (1 - entrance) * close);
       const screenRight = p.clone().sub(coverOffset).cross(up).normalize();
@@ -478,6 +491,7 @@ export async function createWorld(
         .clone()
         .addScaledVector(screenRight, -14.5 * Math.min(1, camera.aspect / 1.65))
         .addScaledVector(up, 2);
+      if (camera.aspect < 1) coverFocus.copy(p).addScaledVector(up,7/camera.aspect);
       target.lerp(coverFocus, (1 - entrance) * close);
     }
     if (!initialized) {
@@ -516,6 +530,8 @@ export async function createWorld(
       const d2 = entry.sprite.position.distanceToSquared(camera.position);
       if (d2 >= 640 * 640 || (!live && entry.u <= 0.012 && d2 <= 10000))
         continue;
+      // Leave a clear corridor between the chase camera and the jet.
+      if (live && entry.u < u + .001 && d2 < (trailing + 36)**2) continue;
       entry.sprite.visible = true;
       nextVisible.add(entry);
       if (d2 < 2304)
@@ -592,6 +608,16 @@ export async function createWorld(
     viewportHeight = canvas.clientHeight || innerHeight;
     camera.aspect = viewportWidth / viewportHeight;
     camera.updateProjectionMatrix();
+    const portrait = camera.aspect < 1;
+    anchors.forEach((anchor,i) => {
+      const stop = stopsOnRoute[i];
+      const along = clock.stations[i];
+      const dir = flightPath.tangent(along,new T.Vector3());
+      const lateral = new T.Vector3().crossVectors(dir,up).normalize();
+      const offset = portrait || stop.crew ? 0 : stop.side * 39 * Math.min(2.3,camera.aspect);
+      flightPath.point(along,anchor).addScaledVector(dir,135)
+        .addScaledVector(lateral,offset).addScaledVector(up,portrait ? 45 : 25);
+    });
     renderer.setSize(viewportWidth, viewportHeight, false);
   }
   function quality(ratio: number) {
@@ -626,6 +652,7 @@ export async function createWorld(
   onLoad(100);
   return {
     clock,
+    project,
     draw,
     resize,
     quality,
