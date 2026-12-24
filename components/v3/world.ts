@@ -81,7 +81,7 @@ export async function createWorld(
     antialias: true,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.45));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.1));
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -187,7 +187,7 @@ export async function createWorld(
   route.arcLengthDivisions = 9000;
   route.updateArcLengths();
   const flightPath = extendRoute(route);
-  const clock = new RouteClock(flightPath.length, stopsOnRoute.map(stop => stop.u));
+  const clock = new RouteClock(flightPath.length, stopsOnRoute.map(stop => stop.u), stopsOnRoute.findIndex(stop => stop.crew));
   // Fixed world-space billboards. Recompose only when the viewport changes.
   const anchors = clock.stations.map(() => new T.Vector3());
   const clip = new T.Vector3();
@@ -621,8 +621,8 @@ export async function createWorld(
     renderer.setSize(viewportWidth, viewportHeight, false);
   }
   function quality(ratio: number) {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, ratio));
-    resize();
+    const nextRatio = Math.min(window.devicePixelRatio, ratio);
+    if (Math.abs(renderer.getPixelRatio() - nextRatio) > 0.02) renderer.setPixelRatio(nextRatio);
   }
   function dispose() {
     const pool = new Set<T.Material>();

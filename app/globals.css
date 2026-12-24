@@ -280,7 +280,6 @@ input:focus-visible {
 .world-typography {
   z-index: 1;
   pointer-events: none;
-  perspective: 1000px;
 }
 .landmark {
   position: absolute;
@@ -289,7 +288,7 @@ input:focus-visible {
   width: min(40vw, 760px);
   transform: var(--pose, translate3d(0, 0, 0));
   opacity: var(--weight, 0);
-  text-shadow: 0 1px 25px #e9f6fdc0;
+  text-shadow: 0 1px 8px #e9f6fdc0;
   pointer-events: none;
   contain: layout style;
 }
@@ -510,7 +509,7 @@ input:focus-visible {
 }
 .crew-v3 {
   width: min(84vw, 1510px);
-  text-shadow: 0 1px 19px #e8f4fb;
+  text-shadow: 0 1px 8px #e8f4fb;
 }
 .crew-v3 > .landmark-index {
   margin-bottom: 15px;

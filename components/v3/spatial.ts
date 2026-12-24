@@ -8,7 +8,9 @@ export class RouteClock {
   readonly length: number;
   readonly stations: number[];
   readonly cruise: number;
-  constructor(length: number, fractions: number[]) {
+  private readonly leader: number;
+  constructor(length: number, fractions: number[], leader = -1) {
+    this.leader = leader;
     this.length = length;
     this.stations = fractions.map(u => u * length);
     this.cruise = length / 98;
@@ -63,10 +65,17 @@ export class RouteClock {
     const reverse = this.reverseTo !== null;
     // First crew member is the project leader. Ease through the fully opaque
     // part of this card in 5.5s. Manual input still takes precedence.
-    const leader = this.stations.length - 7;
+    const leader = this.leader;
     const local = leader >= 1 ? this.offset(leader) : Infinity;
     const reading = local >= -0.31 && local < 0.32;
-    const pace = reading && this.boost < 0.01 ? 0.362 : 1 + this.boost;
+    const s = this.stations;
+    // The reading window follows the actual adjacent route gaps.
+    const readableDistance = reading
+      ? (s[leader] - s[leader - 1]) * 0.31 + (s[leader + 1] - s[leader]) * 0.32
+      : 0;
+    const pace = reading && this.boost < 0.01
+      ? readableDistance / (this.cruise * 5.57)
+      : 1 + this.boost;
     const goal = this.cruise * (reverse ? -2.75 : pace);
     this.boost *= Math.exp(-1.2 * dt);
     this.speed += (goal - this.speed) * (1 - Math.exp(-8 * dt));

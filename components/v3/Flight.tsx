@@ -172,7 +172,7 @@ export default function Flight({
     let stop = false,
       animation = 0,
       last = 0,
-      quality = 1.25;
+      quality = 1.1;
     let slowTime = 0,
       fastTime = 0,
       elapsed = 0,
@@ -199,6 +199,9 @@ export default function Flight({
       for (const el of scenes) {
         el.removeAttribute("inert");
         el.style.removeProperty("--weight");
+        el.style.removeProperty("transform");
+        el.style.removeProperty("opacity");
+        el.style.removeProperty("will-change");
       }
     }
     const onWheel = (event: WheelEvent) => {
@@ -291,7 +294,7 @@ export default function Flight({
     void document.fonts.ready.then(resize);
     let previousChapter = -1, railValue = -1;
     const visible = new Set<number>();
-    const screen = { width: 1, height: 1, header: 77, perspective: 1000 };
+    const screen = { width: 1, height: 1, header: 77 };
     let introWidth = 0,
       introHeight = 0,
       introInset = 0;
@@ -313,29 +316,26 @@ export default function Flight({
         screen.width = width;
         screen.height = height;
         screen.header = element.querySelector<HTMLElement>(".flight-head")!.offsetHeight;
-        screen.perspective = parseFloat(
-          getComputedStyle(list.current!).perspective,
-        );
         layouts = scenes.map(scene => ({width:Math.max(scene.scrollWidth,scene.offsetWidth),height:Math.max(scene.scrollHeight,scene.offsetHeight)}));
         introWidth = intro.current?.offsetWidth ?? 0;
         introHeight = intro.current?.offsetHeight ?? 0;
       }
-      const dt = frozen ? 0 : Math.min(Math.max(delta, 0.001), 0.2);
+      const dt = frozen ? 0 : Math.min(Math.max(delta, 0.001), 0.065);
       elapsed += dt;
-      if (delta > 0.039) {
-        slowTime += dt;
+      if (delta > 0.027) {
+        slowTime += Math.min(delta, 0.15);
         fastTime = 0;
       } else {
         slowTime = Math.max(0, slowTime - dt * 0.6);
         fastTime += dt;
       }
-      if (slowTime > 1.05 && quality > 0.61) {
-        quality = Math.max(0.59, quality * 0.79);
+      if (slowTime > 0.55 && quality > 0.56) {
+        quality = Math.max(0.55, quality * 0.8);
         engine.quality(quality);
         slowTime = 0;
       }
-      if (fastTime > 8 && quality < 1.03) {
-        quality = Math.min(1.25, quality * 1.15);
+      if (fastTime > 12 && quality < 1.1) {
+        quality = Math.min(1.1, quality * 1.1);
         engine.quality(quality);
         fastTime = 0;
       }
@@ -383,7 +383,7 @@ export default function Flight({
       }
       const haze = sample.coverOcclusion * (live.current ? 0.37 : 0);
       element.style.setProperty("--haze", String(haze));
-      element.style.setProperty("--travel", String(index / (landmarks.length - 1)));
+      if (index !== railValue) element.style.setProperty("--travel", String(index / (landmarks.length - 1)));
       if (rail.current && !inputHold.current && index !== railValue) {
         rail.current.value = String(index);
         rail.current.setAttribute("aria-valuetext", landmark.label);
@@ -411,7 +411,7 @@ export default function Flight({
 
         const available = Math.min(bottom,ceiling);
         const fit = Math.min(1,(w-2*margin)/layout.width,Math.max(1,available-top)/layout.height);
-        const reference = portrait ? 234 : 195;
+        const reference = portrait ? 265 : 220;
         const scale = fit * Math.min(1,reference/anchor.depth);
         const hw = layout.width*scale/2, hh = layout.height*scale/2;
         const x = clamp(anchor.x*w,margin+hw,w-margin-hw);
@@ -419,15 +419,20 @@ export default function Flight({
         const limit = available;
         const y = clamp(anchor.y*h,top+hh,limit-hh);
         const scene=scenes[i];
-        scene.style.setProperty("--pose",
-          `translate3d(${x}px,${y}px,0) translate(-50%,-50%) scale(${scale})`);
-        scene.style.setProperty("--weight",String(opacity));
-        scene.inert = !worldVisible || i!==index || opacity<.5;
+        // Only visible cards get compositing layers. Update transform and opacity
+        // directly, avoiding inherited custom-property invalidation on each child.
+        if (!visible.has(i)) scene.style.willChange = "transform, opacity";
+        scene.style.transform =
+          `translate3d(${x}px,${y}px,0) translate(-50%,-50%) scale(${scale})`;
+        scene.style.opacity = String(opacity);
+        const inert = !worldVisible || i!==index || opacity<.5;
+        if (scene.inert !== inert) scene.inert = inert;
         next.add(i);
         if(debug) painted.push({id:stop.id,x,y,scale,depth:anchor.depth,opacity});
       }
       for (const i of visible) if (!next.has(i)) {
-        scenes[i].style.setProperty("--weight","0");
+        scenes[i].style.opacity="0";
+        scenes[i].style.willChange="auto";
         scenes[i].inert=true;
       }
       visible.clear();
