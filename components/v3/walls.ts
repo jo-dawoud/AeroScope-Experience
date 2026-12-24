@@ -1,0 +1,86 @@
+import * as T from "three";
+
+export type WallLayout = { width: number; height: number };
+export type Wall = {
+  matrix: T.Matrix4;
+  width: number;
+  height: number;
+};
+
+// Set each wall once using a reference camera at its reading waypoint.
+// CSS pixels become world units; the plane never follows the live camera.
+export function placeWall(
+  reference: T.PerspectiveCamera,
+  layout: WallLayout,
+  viewport: WallLayout,
+  header: number,
+  side: number,
+  crew: boolean,
+  depth: number,
+): Wall {
+  reference.updateMatrixWorld();
+  const {width: w, height: h} = viewport;
+  const portrait = w < h;
+  const margin = Math.min(24, w * .043);
+  const top = header + 12;
+  const bottom = h * (portrait ? .54 : .52);
+  const maxWidth = (w - margin * 2) * (crew ? .82 : portrait ? .91 : .90);
+  const fit = Math.min(1, maxWidth / layout.width,
+    Math.max(1, bottom - top) / layout.height);
+  const hw = layout.width * fit / 2, hh = layout.height * fit / 2;
+  const centerX = T.MathUtils.clamp(w * (.5 + side * (portrait ? .025 : crew ? .08 : .24)),
+    margin + hw, w - margin - hw);
+  const centerY = (top + bottom) / 2;
+  const screenX = centerX - hw, screenY = centerY - hh;
+  const worldPerPx = 2 * depth * Math.tan(T.MathUtils.degToRad(reference.fov / 2)) / h;
+  const origin = new T.Vector3((screenX - w/2)*worldPerPx,
+    (h/2 - screenY)*worldPerPx, -depth).applyMatrix4(reference.matrixWorld);
+  const axisX = new T.Vector3(1,0,0).transformDirection(reference.matrixWorld).multiplyScalar(worldPerPx * fit);
+  const axisY = new T.Vector3(0,-1,0).transformDirection(reference.matrixWorld).multiplyScalar(worldPerPx * fit);
+  const normal = new T.Vector3().crossVectors(axisX,axisY).normalize();
+  const matrix = new T.Matrix4().makeBasis(axisX,axisY,normal).setPosition(origin);
+  return {matrix, width:layout.width, height:layout.height};
+}
+
+export type ProjectedWall = {
+  transform: string;
+  x: number;
+  y: number;
+  depth: number;
+  scale: number;
+};
+
+// Project the entire fixed plane (not just its center) through the live camera.
+// Homogeneous CSS matrix division preserves the same perspective as WebGL.
+export function projectWall(wall: Wall, camera: T.PerspectiveCamera, viewport: WallLayout): ProjectedWall | null {
+  const m = new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(wall.matrix);
+  const a = m.elements;
+  const {width:w,height:h} = viewport;
+  const corners = [[0,0],[wall.width,0],[wall.width,wall.height],[0,wall.height]].map(([x,y])=>({
+    x:a[0]*x+a[4]*y+a[12],
+    y:a[1]*x+a[5]*y+a[13],
+    z:a[2]*x+a[6]*y+a[14],
+    w:a[3]*x+a[7]*y+a[15],
+  }));
+  // Standard homogeneous side/near clipping. No far-distance reveal gate:
+  // distant walls shrink naturally with perspective.
+  if (corners.every(c=>c.w<=0) ||
+      corners.every(c=>c.x < -c.w) || corners.every(c=>c.x > c.w) ||
+      corners.every(c=>c.y < -c.w) || corners.every(c=>c.y > c.w) ||
+      corners.every(c=>c.z < -c.w)) return null;
+  const x=wall.width/2, y=wall.height/2;
+  const z=a[3]*x+a[7]*y+a[15];
+  // The plane's front is visible only when in front of the camera;
+  // CSS will clip the portion crossing its positive-w boundary.
+  const norm=Math.max(1,Math.abs(z));
+  const col=(i:number)=>[(a[i]+a[i+3])*w/(2*norm),(a[i+3]-a[i+1])*h/(2*norm),0,a[i+3]/norm];
+  const matrix=[...col(0),...col(4),0,0,1,0,...col(12)];
+  if (!matrix.every(Number.isFinite)) return null;
+  return {
+    transform:`matrix3d(${matrix.join(",")})`,
+    x:z>0?(1+(a[0]*x+a[4]*y+a[12])/z)*w/2:0,
+    y:z>0?(1-(a[1]*x+a[5]*y+a[13])/z)*h/2:0,
+    depth:z,
+    scale: z>0? Math.hypot(a[0],a[1])*h/(2*z):0,
+  };
+}

@@ -1,4 +1,5 @@
 import { RouteClock } from "./spatial";
+import { placeWall, projectWall, type Wall, type WallLayout } from "./walls";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -188,14 +189,36 @@ export async function createWorld(
   route.updateArcLengths();
   const flightPath = extendRoute(route);
   const clock = new RouteClock(flightPath.length, stopsOnRoute.map(stop => stop.u), stopsOnRoute.findIndex(stop => stop.crew));
-  // Fixed world-space billboards. Recompose only when the viewport changes.
-  const anchors = clock.stations.map(() => new T.Vector3());
-  const clip = new T.Vector3();
+  let walls: Wall[] = [];
   function project(index: number) {
-    clip.copy(anchors[index]).applyMatrix4(camera.matrixWorldInverse);
-    const depth = -clip.z;
-    clip.applyMatrix4(camera.projectionMatrix);
-    return { x: (1+clip.x)/2, y: (1-clip.y)/2, depth };
+    const wall = walls[index];
+    return wall ? projectWall(wall, camera, {width:viewportWidth,height:viewportHeight}) : null;
+  }
+  function setWalls(layouts: WallLayout[], header: number) {
+    const reference = new T.PerspectiveCamera(42, camera.aspect, camera.near, camera.far);
+    const portrait=reference.aspect<1;
+    walls=layouts.map((layout,i)=>{
+      const stop=stopsOnRoute[i];
+      const distance=clock.stations[i];
+      const point=flightPath.point(distance,new T.Vector3());
+      const direction=flightPath.tangent(distance,new T.Vector3());
+      const side=new T.Vector3().crossVectors(direction,up).normalize();
+      const crew=stop.crew?1:0, arrival=stop.arrival?1:0;
+      // Match the normal chase composition at the reading marker,
+      // then fix the plane's position and basis in world coordinates.
+      const trailing=(portrait?Math.max(83,40/reference.aspect):43)+arrival*14+crew*9+
+        (arrival?0: Math.min(12,Math.max(0,clock.cruise-IDLE_FOR_FOV)*.05));
+      const rail=stop.side*.88;
+      reference.position.copy(point).addScaledVector(direction,-trailing)
+        .addScaledVector(side,portrait?0:6.8*rail*(1-.8*crew)-2.4);
+      reference.position.y+=10.2+arrival*8;
+      const aim=point.clone().addScaledVector(direction,24)
+        .addScaledVector(side,portrait?0:5.7*rail*(1-.86*crew)-arrival*5.5);
+      aim.y+=portrait?17:8.5+crew*4;
+      reference.lookAt(aim);
+      const depth=stop.crew?215:175;
+      return placeWall(reference,layout,{width:viewportWidth,height:viewportHeight},header,stop.side,stop.crew,depth);
+    });
   }
   const camera = new T.PerspectiveCamera(42, 1, 0.17, 1040);
   const viewFocus = new T.Vector3(),
@@ -433,8 +456,8 @@ export async function createWorld(
     flightPath.tangent(clock.distance + clock.length * 0.006, later);
     right.crossVectors(tangent, up).normalize();
     storyAir = u;
-    crew = damp(crew, story.crew ? 1 : 0, 2.6, dt);
-    finish = damp(finish, story.arrival ? 1 : 0, 1.6, dt);
+    crew = initialized ? damp(crew, story.crew ? 1 : 0, 2.6, dt) : Number(story.crew);
+    finish = initialized ? damp(finish, story.arrival ? 1 : 0, 1.6, dt) : Number(story.arrival);
     const storm =
       smooth(stops.scale + 0.016, stops.audit + 0.006, storyAir) *
       (1 - smooth(stops.normalize - 0.006, stops.processed - 0.008, storyAir));
@@ -455,7 +478,7 @@ export async function createWorld(
     bankFrame.position.y = 0.2 * Math.sin(elapsed * 1.65);
     fit.getWorldQuaternion(craftWorld);
     front.copy(glbNose).applyQuaternion(craftWorld);
-    currentRail = damp(currentRail, story.side * 0.88, 2.4, dt);
+    currentRail = initialized ? damp(currentRail, story.side * 0.88, 2.4, dt) : story.side * .88;
     const close = keepCoverFraming ? 1 : 1 - smooth(0, 0.085, Math.abs(u));
     const reverseSpeed = Math.max(0, -clock.speed);
     // In reverse, camera damping brings the aircraft closer to the lens. Lead
@@ -608,16 +631,6 @@ export async function createWorld(
     viewportHeight = canvas.clientHeight || innerHeight;
     camera.aspect = viewportWidth / viewportHeight;
     camera.updateProjectionMatrix();
-    const portrait = camera.aspect < 1;
-    anchors.forEach((anchor,i) => {
-      const stop = stopsOnRoute[i];
-      const along = clock.stations[i];
-      const dir = flightPath.tangent(along,new T.Vector3());
-      const lateral = new T.Vector3().crossVectors(dir,up).normalize();
-      const offset = portrait || stop.crew ? 0 : stop.side * 39 * Math.min(2.3,camera.aspect);
-      flightPath.point(along,anchor).addScaledVector(dir,135)
-        .addScaledVector(lateral,offset).addScaledVector(up,portrait ? 45 : 25);
-    });
     renderer.setSize(viewportWidth, viewportHeight, false);
   }
   function quality(ratio: number) {
@@ -653,6 +666,7 @@ export async function createWorld(
   return {
     clock,
     project,
+    setWalls,
     draw,
     resize,
     quality,

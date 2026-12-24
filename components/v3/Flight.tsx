@@ -202,6 +202,8 @@ export default function Flight({
         el.style.removeProperty("transform");
         el.style.removeProperty("opacity");
         el.style.removeProperty("will-change");
+        el.style.removeProperty("visibility");
+        el.style.removeProperty("z-index");
       }
     }
     const onWheel = (event: WheelEvent) => {
@@ -317,6 +319,7 @@ export default function Flight({
         screen.height = height;
         screen.header = element.querySelector<HTMLElement>(".flight-head")!.offsetHeight;
         layouts = scenes.map(scene => ({width:Math.max(scene.scrollWidth,scene.offsetWidth),height:Math.max(scene.scrollHeight,scene.offsetHeight)}));
+        engine.setWalls(layouts, screen.header);
         introWidth = intro.current?.offsetWidth ?? 0;
         introHeight = intro.current?.offsetHeight ?? 0;
       }
@@ -389,49 +392,29 @@ export default function Flight({
         rail.current.setAttribute("aria-valuetext", landmark.label);
         railValue = index;
       }
-      const {width:w,height:h,header} = screen;
-      const portrait = w < h;
       const painted = [];
       const next = new Set<number>();
-      // Project adjacent stations together, so the next one is visible in depth.
-      for (let i=Math.max(0,index-1); i<=Math.min(scenes.length-1,index+1); i++) {
-        const local = engine.clock.offset(i);
-        const stop = landmarks[i];
-        const anchor = engine.project(i);
-        if (local < -1 || local >= .55 || anchor.depth <= 1) continue;
-        const compact = portrait || stop.crew || landmarks[i-1]?.crew;
-        const fadeIn = smooth(compact ? -0.64 : -1, -0.31, local);
-        const opacity = fadeIn * (1-smooth(.32,.55,local));
-        if (opacity < .002) continue;
-        const layout = layouts[i];
-        const margin = Math.min(22,w*.045);
-        const top = header + 8;
-        const bottom = h-header-8;
-        const ceiling = aircraft ? aircraft.top - 12 : h*.65;
-
-        const available = Math.min(bottom,ceiling);
-        const fit = Math.min(1,(w-2*margin)/layout.width,Math.max(1,available-top)/layout.height);
-        const reference = portrait ? 265 : 220;
-        const scale = fit * Math.min(1,reference/anchor.depth);
-        const hw = layout.width*scale/2, hh = layout.height*scale/2;
-        const x = clamp(anchor.x*w,margin+hw,w-margin-hw);
-        
-        const limit = available;
-        const y = clamp(anchor.y*h,top+hh,limit-hh);
-        const scene=scenes[i];
-        // Only visible cards get compositing layers. Update transform and opacity
-        // directly, avoiding inherited custom-property invalidation on each child.
-        if (!visible.has(i)) scene.style.willChange = "transform, opacity";
-        scene.style.transform =
-          `translate3d(${x}px,${y}px,0) translate(-50%,-50%) scale(${scale})`;
-        scene.style.opacity = String(opacity);
-        const inert = !worldVisible || i!==index || opacity<.5;
+      // All walls exist throughout the journey. The camera frustum alone
+      // decides which walls are visible, including when flying backwards.
+      for (let i=0; i<scenes.length; i++) {
+        const wall = engine.project(i);
+        if (!wall) continue;
+        const scene = scenes[i];
+        if (!visible.has(i)) {
+          scene.style.visibility = "visible";
+          scene.style.opacity = "1";
+        }
+        const layer = wall.depth > 0 && wall.depth < 650 ? "transform" : "auto";
+        if (scene.style.willChange !== layer) scene.style.willChange = layer;
+        scene.style.transform = wall.transform;
+        scene.style.zIndex=String(Math.max(1,Math.round(12000-wall.depth)));
+        const inert = !worldVisible || i!==index;
         if (scene.inert !== inert) scene.inert = inert;
         next.add(i);
-        if(debug) painted.push({id:stop.id,x,y,scale,depth:anchor.depth,opacity});
+        if(debug) painted.push({id:landmarks[i].id,x:wall.x,y:wall.y,scale:wall.scale,depth:wall.depth,opacity:1});
       }
       for (const i of visible) if (!next.has(i)) {
-        scenes[i].style.opacity="0";
+        scenes[i].style.visibility="hidden";
         scenes[i].style.willChange="auto";
         scenes[i].inert=true;
       }

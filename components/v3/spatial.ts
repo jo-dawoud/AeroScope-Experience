@@ -63,8 +63,8 @@ export class RouteClock {
       return;
     }
     const reverse = this.reverseTo !== null;
-    // First crew member is the project leader. Ease through the fully opaque
-    // part of this card in 5.5s. Manual input still takes precedence.
+    // First crew member is the project leader. Ease through the reading
+    // approach of this wall in 5.5s. Manual input still takes precedence.
     const leader = this.leader;
     const local = leader >= 1 ? this.offset(leader) : Infinity;
     const reading = local >= -0.31 && local < 0.32;

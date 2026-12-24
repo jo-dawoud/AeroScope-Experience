@@ -995,8 +995,9 @@ input:focus-visible {
     font-size: 27px;
   }
 }
-.aeroscope:not(.is-open) .world-typography {
-  visibility: hidden;
+.aeroscope:not(.is-open) .world-typography,
+.aeroscope:not(.is-open) .landmark {
+  visibility: hidden !important;
 }
 #landing .replay-v3 {
   font-size: 10px;
@@ -1133,7 +1134,7 @@ input:focus-visible {
 
 .aeroscope.is-open:not(.static-flight) .flight-world,
 .aeroscope.is-open:not(.static-flight) .film-edges { touch-action: none; }
-.aeroscope:not(.static-flight) .landmark { transform-origin: center; }
+.aeroscope:not(.static-flight) .landmark { transform-origin: 0 0; }
 @media (max-width: 900px), (max-height: 520px) {
   .flight-head, .flight-foot { height: 50px; gap: 6px; grid-template-columns: auto 1fr; }
   .flight-code, .route-hint, .status-v3 strong, .status-v3 .signal {display:none}
