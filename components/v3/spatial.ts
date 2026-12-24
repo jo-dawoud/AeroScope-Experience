@@ -61,7 +61,13 @@ export class RouteClock {
       return;
     }
     const reverse = this.reverseTo !== null;
-    const goal = this.cruise * (reverse ? -2.75 : 1 + this.boost);
+    // First crew member is the project leader. Ease through the fully opaque
+    // part of this card in 5.5s. Manual input still takes precedence.
+    const leader = this.stations.length - 7;
+    const local = leader >= 1 ? this.offset(leader) : Infinity;
+    const reading = local >= -0.31 && local < 0.32;
+    const pace = reading && this.boost < 0.01 ? 0.362 : 1 + this.boost;
+    const goal = this.cruise * (reverse ? -2.75 : pace);
     this.boost *= Math.exp(-1.2 * dt);
     this.speed += (goal - this.speed) * (1 - Math.exp(-8 * dt));
     this.distance += this.speed * dt;

@@ -6,7 +6,15 @@ assert.equal(stops.length,25);
 for(const hz of [15,30,60,120]){
  const c=new RouteClock(8597,stops);
  const seen=new Set();
- for(let i=0;i<99*hz;i++){seen.add(c.index);c.advance(1/hz)}
+ let readable = 0;
+ for(let i=0;i<103*hz;i++){
+   seen.add(c.index);
+   const offset = c.offset(stops.indexOf(crewPositions[0]));
+   if(offset >= -0.31 && offset < 0.32) readable += 1/hz;
+   c.advance(1/hz);
+ }
+ console.log(hz, readable);
+ assert.ok(Math.abs(readable - 5.5) < 0.2);
  assert.equal(seen.size,25);
  assert.equal(c.distance,c.length);
  for(let i=23;i>=0;i--){
