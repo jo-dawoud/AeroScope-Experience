@@ -1131,3 +1131,38 @@ input:focus-visible {
 .code-row.code-break {
   margin-top: 5px;
 }
+
+.aeroscope.is-open:not(.static-flight) .flight-world,
+.aeroscope.is-open:not(.static-flight) .film-edges { touch-action: none; }
+.aeroscope:not(.static-flight) .landmark { transform-origin: center; }
+@media (max-width: 900px), (max-height: 520px) {
+  .flight-head, .flight-foot { height: 50px; gap: 6px; grid-template-columns: auto 1fr; }
+  .flight-code, .route-hint, .status-v3 strong, .status-v3 .signal {display:none}
+  .controls-v3 { justify-self:end; gap: 10px; }
+  .controls-v3 button, .flight-foot button { font-size: 9px; letter-spacing: .03em; min-height: 38px; }
+  .flight-foot { grid-template-columns:auto 1fr auto; }
+  .route-rail { width: 90%; justify-self:center }
+  .airmark { font-size:16px; gap:4px }
+  .airmark svg { width:16px }
+  .status-v3 {font-size:9px}
+}
+@media (orientation: portrait) {
+  .aeroscope:not(.static-flight) .landmark {width:89vw}
+  .aeroscope:not(.static-flight) .intro-inner {top:36%}
+  .aeroscope:not(.static-flight) .intro-inner h1 {font-size:min(19vw,12vh)}
+  .aeroscope:not(.static-flight) .landmark h2 {font-size:clamp(30px,9.5vw,64px)}
+  .aeroscope:not(.static-flight) .portrait-type h2 {font-size:6.5vw}
+  .aeroscope:not(.static-flight) .portrait-stage {gap:4vw}
+  .aeroscope:not(.static-flight) .portrait-frame {height:auto;width:32vw}
+  .aeroscope:not(.static-flight) .ring-v3 {width:38vw}
+  .aeroscope:not(.static-flight) .landmark-index {margin-bottom:12px}
+}
+@media (max-height:520px) and (orientation:landscape) {
+  .intro-inner h1 {font-size:14vh}
+  .intro-kicker,.intro-inner p {margin:6px 0}
+  .aeroscope:not(.static-flight) .landmark h2 {font-size:8vh}
+  .aeroscope:not(.static-flight) .landmark-index {margin-bottom:6px}
+  .aeroscope:not(.static-flight) .landmark {width:45vw}
+  .aeroscope:not(.static-flight) .crew-v3 {width:82vw}
+  .aeroscope:not(.static-flight) .portrait-frame {height:36vh;width:auto}
+}

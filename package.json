@@ -8,8 +8,8 @@
     "start": "next start --hostname 0.0.0.0",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/v3-motion.mjs && node tests/v3-browser.mjs",
-    "test:motion": "node tests/v3-motion.mjs"
+    "test": "node tests/spatial-motion.mjs && node tests/spatial-browser.mjs",
+    "test:motion": "node tests/spatial-motion.mjs"
   },
   "dependencies": {
     "gsap": "^3.13.0",
