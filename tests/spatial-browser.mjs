@@ -32,7 +32,7 @@ try {
       for(const [type,clientY] of [['touchstart',140],['touchmove',280]])
         root.dispatchEvent(new TouchEvent(type,{touches:[new Touch({identifier:0,target:root,clientY})],cancelable:true}));
     });
-  }else await page.mouse.wheel(0,-140);
+  }else { await page.mouse.move(width/2,height/2); await page.mouse.wheel(0,-140); }
   await page.waitForFunction(()=>JSON.parse(document.querySelector('canvas').dataset.flight).story.index===7,null,{timeout:25000});
   assert.equal((await read()).story.id,'normalize');
  }
