@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import * as T from "three";
+import {readFileSync} from "node:fs";
 import {placeWall,projectWall} from "../components/v3/walls.ts";
 
 function cssPoint(matrix,x,y) {
@@ -46,6 +47,32 @@ const stops=[
  ...crewPositions.map((u,i)=>({u,side:i%2?1:-1,crew:true,arrival:false})),
 ].sort((a,b)=>a.u-b.u);
 const up=new T.Vector3(0,1,0);
+// Load actual aircraft positions from the repository's GLB without its texture.
+const bytes=readFileSync(new URL("../public/models/a350.glb",import.meta.url));
+const jsonBytes=bytes.readUInt32LE(12);
+const glb=JSON.parse(bytes.subarray(20,20+jsonBytes).toString());
+const node=glb.nodes[0], mesh=glb.meshes[node.mesh], acc=glb.accessors[mesh.primitives[0].attributes.POSITION];
+const buf=glb.bufferViews[acc.bufferView], start=28+jsonBytes+(buf.byteOffset??0)+(acc.byteOffset??0);
+const transform=new T.Matrix4().compose(new T.Vector3(...node.translation),new T.Quaternion(...node.rotation),new T.Vector3(...node.scale));
+const modelVertices=Array.from({length:acc.count},(_,i)=>new T.Vector3(
+ bytes.readFloatLE(start+i*12),bytes.readFloatLE(start+i*12+4),bytes.readFloatLE(start+i*12+8)).applyMatrix4(transform));
+const modelBounds=new T.Box3().setFromPoints(modelVertices), modelCenter=modelBounds.getCenter(new T.Vector3());
+const correction=new T.Quaternion().setFromUnitVectors(new T.Vector3(1,0,0),new T.Vector3(0,0,-1));
+const modelScale=20.3/modelBounds.getSize(new T.Vector3()).z;
+for(const v of modelVertices)v.sub(modelCenter).applyQuaternion(correction).multiplyScalar(modelScale);
+function aircraftBounds(reference,distance,viewport){
+  const point=path.point(distance,new T.Vector3()), direction=path.tangent(distance,new T.Vector3());
+  const pose=new T.Matrix4().lookAt(new T.Vector3(),direction,up).setPosition(point);
+  const box={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
+  reference.updateMatrixWorld();
+  for(const v of modelVertices){
+   const p=v.clone().applyMatrix4(pose).project(reference);
+   const x=(1+p.x)*viewport.width/2,y=(1-p.y)*viewport.height/2;
+   box.left=Math.min(box.left,x);box.right=Math.max(box.right,x);
+   box.top=Math.min(box.top,y);box.bottom=Math.max(box.bottom,y);
+  }
+  return box;
+}
 const cruise=path.length/98;
 for (const viewport of [{width:1366,height:768},{width:1920,height:1080},{width:390,height:844},{width:844,height:390}]){
  const camera=new T.PerspectiveCamera(42,viewport.width/viewport.height,.17,1040);
@@ -54,18 +81,47 @@ for (const viewport of [{width:1366,height:768},{width:1920,height:1080},{width:
  function frame(distance,crew,arrival,rail,position,focus,speed=cruise){
    const p=path.point(distance,new T.Vector3()), direction=path.tangent(distance,new T.Vector3());
    const side=new T.Vector3().crossVectors(direction,up).normalize();
-   const trailing=(portrait?Math.max(83,40/camera.aspect):43)+arrival*14+crew*9+Math.min(12,Math.max(0,speed-32)*.05);
+   const trailing=(portrait?Math.max(83,40/camera.aspect):43)+arrival*14+crew*(portrait?9:20)+Math.min(12,Math.max(0,speed-32)*.05);
    position.copy(p).addScaledVector(direction,-trailing).addScaledVector(side,portrait?0:6.8*rail*(1-.8*crew)-2.4);
    position.y+=10.2+arrival*8;
    focus.copy(p).addScaledVector(direction,24).addScaledVector(side,portrait?0:5.7*rail*(1-.86*crew)-arrival*5.5);
-   focus.y+=portrait?17:8.5+crew*4;
+   focus.y+=portrait?17:2+arrival*6.5;
  }
  const focus=new T.Vector3(), chase=new T.Vector3(), aim=new T.Vector3();
  const walls=stops.map((s,i)=>{
    frame(stations[i],Number(s.crew),Number(s.arrival),s.side*.88,ref.position,focus,s.arrival?0:cruise);
    ref.lookAt(focus);
-   const layout={width:viewport.width*(s.crew?.84:portrait?.89:.40),height:viewport.height*(s.crew?.50:.36)};
-   return placeWall(ref,layout,viewport,header,s.side,s.crew,s.crew?185:145);
+   const layout={width:viewport.width*(s.crew?.94:portrait?.89:.40),height:viewport.height*(s.crew?.50:.36)};
+   const bounds=aircraftBounds(ref,stations[i],viewport);
+   if(s.crew&&!portrait){
+    layout.width=Math.min(layout.width,1800);
+    const gap=viewport.width*.36,col=(layout.width-gap)/2;
+    const ph=Math.min(viewport.height*.43,440),pw=Math.min(col,ph*.75),labelHeight=viewport.height*.04;
+    const th=viewport.height*(i===1?.46:.34),body=Math.max(ph,th);
+    layout.height=body+labelHeight;
+    const photo={x:(s.side===1?col+gap:0)+(col-pw)/2,y:labelHeight+(body-ph)/2,width:pw,height:ph};
+    const copy={x:s.side===1?0:col+gap,y:labelHeight+(body-th)/2,width:col,height:th};
+    layout.regions=[photo,copy,{x:0,y:0,width:Math.min(160,col),height:labelHeight}];
+    const [left,right]=[photo,copy].sort((a,b)=>a.x-b.x);
+    layout.gap={x:(left.x+left.width+right.x)/2,y:labelHeight+body/2,width:right.x-left.x-left.width};
+   }
+   const wall=placeWall(ref,layout,viewport,header,s.side,s.crew,s.crew?185:145,s.arrival?undefined:bounds);
+   if(!s.crew&&!s.arrival&&!portrait){
+    const pose=projectWall(wall,ref,viewport);
+    const tl=cssPoint(pose.transform,0,0),br=cssPoint(pose.transform,layout.width,layout.height);
+    assert.ok(s.side<0?br[0]<=bounds.left:tl[0]>=bounds.right,`ordinary wall overlaps the aircraft at ${i}`);
+    assert.ok(Math.abs((tl[1]+br[1])/2-(bounds.top+bounds.bottom)/2)<viewport.height*.17);
+   }
+   if(s.crew&&!portrait){
+    const pose=projectWall(wall,ref,viewport);
+    const gap=cssPoint(pose.transform,layout.gap.x,layout.gap.y);
+    assert.ok(Math.abs(gap[0]-(bounds.left+bounds.right)/2)<.1);
+    assert.ok(Math.abs(gap[1]-(bounds.top+bounds.bottom)/2)<.1);
+    const [left,right]=layout.regions.slice(0,2).sort((a,b)=>a.x-b.x);
+    const gapL=cssPoint(pose.transform,left.x+left.width,left.y)[0],gapR=cssPoint(pose.transform,right.x,right.y)[0];
+    assert.ok(gapL<=bounds.left && gapR>=bounds.right,`aircraft overlaps crew at ${i}: ${gapL},${bounds.left},${bounds.right},${gapR}`);
+   }
+   return wall;
  });
  const project=i=>projectWall(walls[i],camera,viewport);
  for(let i=0;i<stops.length;i++){

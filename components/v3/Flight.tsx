@@ -5,7 +5,7 @@ import { createWorld } from "./world";
 import { createAmbience } from "./audio";
 import { clamp, smooth } from "./motion";
 import { clearance } from "./composition";
-import { selectWall } from "./walls";
+import { selectWall, type WallLayout, type WallRegion } from "./walls";
 import {
   chapters,
   evidence,
@@ -286,7 +286,7 @@ export default function Flight({
       accessibleFallback();
     }
     scenes.forEach((scene) => { scene.inert = true; });
-    let layouts: {width:number; height:number}[] = [];
+    let layouts: WallLayout[] = [];
     const observer = new ResizeObserver(resize);
     scenes.forEach((scene) => {
       observer.observe(scene);
@@ -321,7 +321,34 @@ export default function Flight({
         screen.width = width;
         screen.height = height;
         screen.header = element.querySelector<HTMLElement>(".flight-head")!.offsetHeight;
-        layouts = scenes.map(scene => ({width:Math.max(scene.scrollWidth,scene.offsetWidth),height:Math.max(scene.scrollHeight,scene.offsetHeight)}));
+        layouts = scenes.map(scene => {
+          const layout:WallLayout={width:Math.max(scene.scrollWidth,scene.offsetWidth),
+            height:Math.max(scene.scrollHeight,scene.offsetHeight)};
+          if (!scene.classList.contains("crew-v3") || width<height) return layout;
+          const localBox=(node:HTMLElement):WallRegion=>{
+            let x=0,y=0,part:HTMLElement|null=node;
+            while(part&&part!==scene){
+              x+=part.offsetLeft; y+=part.offsetTop;
+              part=part.offsetParent as HTMLElement|null;
+            }
+            return {x,y,width:Math.max(node.offsetWidth,node.scrollWidth),
+              height:Math.max(node.offsetHeight,node.scrollHeight)};
+          };
+          const photo=scene.querySelector<HTMLElement>("[data-portrait]");
+          const copy=scene.querySelector<HTMLElement>(".portrait-type");
+          const label=scene.querySelector<HTMLElement>(".landmark-index");
+          if(photo&&copy&&label){
+            const regions=[localBox(photo),localBox(copy)].sort((a,b)=>a.x-b.x);
+            const [left,right]=regions;
+            const gapWidth=right.x-left.x-left.width;
+            if(gapWidth>0){
+              layout.gap={x:left.x+left.width+gapWidth/2,
+                y:(left.y+left.height/2+right.y+right.height/2)/2,width:gapWidth};
+              layout.regions=[...regions,localBox(label)];
+            }
+          }
+          return layout;
+        });
         engine.setWalls(layouts, screen.header);
         introWidth = intro.current?.offsetWidth ?? 0;
         introHeight = intro.current?.offsetHeight ?? 0;
