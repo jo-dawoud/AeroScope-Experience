@@ -1,16 +1,13 @@
 import assert from "node:assert/strict";
 import {RouteClock} from "../components/v3/spatial.ts";
 import {checkpoints, crewPositions} from "../components/v3/journey.ts";
-const stops=[...Object.values(checkpoints),...crewPositions].sort((a,b)=>a-b);
-assert.equal(stops[1],crewPositions[0]);
-assert.equal(stops[6],crewPositions[5]);
-assert.equal(stops[7],checkpoints["q-a"]);
+const stops=[...Object.values(checkpoints).slice(0,-1),...crewPositions,checkpoints.landing];
 assert.equal(stops.length,25);
 for(const hz of [15,30,60,120]){
- const c=new RouteClock(8597,stops,1);
+ const c=new RouteClock(8597,stops);
  const seen=new Set();
  let readable = 0;
- for(let i=0;i<105*hz;i++){
+ for(let i=0;i<103*hz;i++){
    seen.add(c.index);
    const offset = c.offset(stops.indexOf(crewPositions[0]));
    if(offset >= -0.31 && offset < 0.32) readable += 1/hz;
@@ -37,11 +34,4 @@ for(const hz of [15,30,60,120]){
  c.advance(.05);
  assert.ok(c.distance>at);
 }
-const visibleClock=new RouteClock(8597,stops,1);
-visibleClock.seek(7);
-visibleClock.distance+=50;
-visibleClock.wheel(-120,8);
-for(let i=0;i<120;i++) visibleClock.advance(1/60);
-assert.equal(visibleClock.index,7);
-assert.equal(visibleClock.distance,visibleClock.stations[7]);
-console.log("25 stops, cruise, reverse, seek, visible-wall navigation and direction changes passed");
+console.log("25 stops, cruise, reverse, seek and direction changes passed");

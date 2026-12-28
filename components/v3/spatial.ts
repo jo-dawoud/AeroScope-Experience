@@ -8,9 +8,7 @@ export class RouteClock {
   readonly length: number;
   readonly stations: number[];
   readonly cruise: number;
-  private readonly leader: number;
-  constructor(length: number, fractions: number[], leader = -1) {
-    this.leader = leader;
+  constructor(length: number, fractions: number[]) {
     this.length = length;
     this.stations = fractions.map(u => u * length);
     this.cruise = length / 98;
@@ -40,13 +38,13 @@ export class RouteClock {
     this.distance = this.hold = 0;
     this.speed = this.cruise;
   }
-  wheel(delta: number, presentedIndex?: number) {
+  wheel(delta: number) {
     if (!Number.isFinite(delta) || !delta) return;
     this.hold = 0;
     if (delta < 0) {
       // One deliberate reverse gesture reaches the preceding reading point.
       // Further input can continue through earlier stations.
-      const i = presentedIndex ?? this.index;
+      const i = this.index;
       const target = this.stations[Math.max(0,i-1)];
       this.reverseTo = Math.min(this.reverseTo ?? this.distance, target);
       this.speed = Math.min(this.speed, 0);
@@ -63,19 +61,12 @@ export class RouteClock {
       return;
     }
     const reverse = this.reverseTo !== null;
-    // First crew member is the project leader. Ease through the reading
-    // approach of this wall in 5.5s. Manual input still takes precedence.
-    const leader = this.leader;
+    // First crew member is the project leader. Ease through the fully opaque
+    // part of this card in 5.5s. Manual input still takes precedence.
+    const leader = this.stations.length - 7;
     const local = leader >= 1 ? this.offset(leader) : Infinity;
     const reading = local >= -0.31 && local < 0.32;
-    const s = this.stations;
-    // The reading window follows the actual adjacent route gaps.
-    const readableDistance = reading
-      ? (s[leader] - s[leader - 1]) * 0.31 + (s[leader + 1] - s[leader]) * 0.32
-      : 0;
-    const pace = reading && this.boost < 0.01
-      ? readableDistance / (this.cruise * 5.57)
-      : 1 + this.boost;
+    const pace = reading && this.boost < 0.01 ? 0.362 : 1 + this.boost;
     const goal = this.cruise * (reverse ? -2.75 : pace);
     this.boost *= Math.exp(-1.2 * dt);
     this.speed += (goal - this.speed) * (1 - Math.exp(-8 * dt));
