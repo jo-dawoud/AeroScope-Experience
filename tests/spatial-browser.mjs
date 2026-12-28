@@ -17,7 +17,7 @@ try {
  };
  for(const [width,height] of [[1366,768],[390,844],[844,390],[1920,1080]]){
   await page.setViewportSize({width,height});
-  for(const i of [5,7,12,18,24]){
+  for(const i of [1,5,6,7,12,18,24]){
    await jump(i);
    const f=await read();
    const box=await page.locator('#'+f.story.id).boundingBox();
@@ -34,6 +34,6 @@ try {
     });
   }else { await page.mouse.move(width/2,height/2); await page.mouse.wheel(0,-140); }
   await page.waitForFunction(()=>JSON.parse(document.querySelector('canvas').dataset.flight).story.index===7,null,{timeout:25000});
-  assert.equal((await read()).story.id,'normalize');
+  assert.equal((await read()).story.id,'q-a');
  }
 } finally {await browser.close()}
