@@ -64,7 +64,7 @@ export const landmarks = [
     id,
     u: stops[id],
     side,
-    chapter: chapter === 0 ? 0 : chapter + 1,
+    chapter,
     label,
     minimum: readingMinimums[id],
   })),
@@ -72,7 +72,7 @@ export const landmarks = [
     id: `crew-${index}`,
     u: crewPositions[index],
     side: index % 2 ? 1 : -1,
-    chapter: 1,
+    chapter: 9,
     label: person.display_name,
     crew: true,
     minimum: person.roles.length > 1 ? 5 : person.roles[0].lead ? 4 : 3.5,
@@ -86,10 +86,9 @@ export const landmarks = [
     arrival: true,
     minimum: readingMinimums.landing,
   },
-].map((stop) => ({ crew: false, arrival: false, ...stop })).sort((a,b)=>a.u-b.u);
+].map((stop) => ({ crew: false, arrival: false, ...stop }));
 export const chapters = [
   ["Departure", "departure"],
-  ["The Project Crew", "crew-0"],
   ["Questions", "q-a"],
   ["The scale", "scale"],
   ["Raw data", "audit"],
@@ -98,6 +97,7 @@ export const chapters = [
   ["SQL", "sql"],
   ["Visual analysis", "punctuality"],
   ["Key findings", "clarity"],
+  ["Flight crew", "crew-0"],
   ["Arrival", "landing"],
 ].map(([name, id]) => ({
   name,
